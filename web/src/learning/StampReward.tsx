@@ -1,16 +1,19 @@
 /**
- * 스탬프 성적표의 보상 부분 (KAN-347 4-4, 시안 s-15-A·s-07-A, 움직임 타일 12). 단어 성적표(4단계)와 억양 성적표(5단계 5-4)가
- * 같이 쓴다 — 그래서 단어 응답이 아니라 숫자만 받는다.
+ * 스탬프 성적표의 보상 부분 (KAN-347 4-4, 시안 s-15-A·s-07-A, 움직임 타일 12 → KAN-368 2단계 시안 A1·A2). 단어 성적표(4단계)와
+ * 억양 성적표(5단계 5-4)가 같이 쓴다 — 그래서 단어 응답이 아니라 숫자만 받는다.
  *
- * - 점수 원(이번 시도 점수) → 별 3칸(이번 시도 별) → 「코스 별」 줄(최고 기록 기준 전후 값, KAN-359 구간 요약).
- * - 움직임(타일 12): 점수 원 count-up 600ms → 별이 150ms 간격으로 하나씩(각 300ms) → 코스 별 막대의 이번 칸이 300ms로 늘어난다 →
- *   코스가 열렸으면 「n코스가 열렸어요」가 「다음 코스까지」 자리에 뜬다. 시간은 전부 토큰이라 동작 줄이기에서는 끝 상태다(tokens.css).
- * - `stars`가 null이면 별 칸을, `course`가 null이면 「코스 별」 줄을 그리지 않는다(서버 필드 전 동작 4-5·5-6).
+ * - 점수 원 144(이번 시도 점수) → 별 3칸 30(이번 시도 별)이 최소 220 높이 영역 가운데 → 「모은 별」 줄(최고 기록 기준, KAN-359 구간 요약).
+ * - 「모은 별」 줄은 세 경우다(KAN-368 2단계, 2026-11-30 결정). 전 → 후 값과 「이번 스탬프 +n」은 글자로 쓰지 않는다.
+ *   기본(after < required): 「after / required」 + 막대 + (다음 코스가 있으면) 「다음 코스까지 별 n개가 남았어요.」
+ *   이번에 열림(unlocked): 열린 자물쇠 + 「n코스가 열렸어요」 제목 줄 + 「after개」 + 막대 100%
+ *   이미 닿아 있음(이미 열린 코스 재도전·마지막 코스): 「after개」 + 막대 100%
+ * - 움직임: 점수 원 count-up 600ms → 별이 150ms 간격으로 하나씩(각 300ms). 「모은 별」 줄은 끝 상태로 바로 그린다 — 막대 전 → 후,
+ *   숫자 전 → 후, 자물쇠 열림의 새 순서는 KAN-368 4단계. 그때 쓰려고 전 값을 `data-before`로 남긴다. 시간은 전부 토큰(tokens.css).
+ * - `stars`가 null이면 별 칸을, `course`가 null이면 「모은 별」 줄을 그리지 않는다(서버 필드 전 동작 4-5·5-6).
  */
 
 import { ScoreDonut, Stars } from '../ui'
-import { ArrowRightIcon } from '../ui/icons'
-import { STAR_PATH } from '../ui/Stars'
+import { LockIcon } from '../ui/icons'
 import type { CourseStarsChange } from './travel'
 
 export interface StampRewardProps {
@@ -25,12 +28,14 @@ export interface StampRewardProps {
 export function StampReward({ score, stars, course }: StampRewardProps) {
   return (
     <div className="stamp-reward">
-      <ScoreDonut score={score} size={116} label="이번 점수" countUp />
-      {stars !== null && (
-        <div className="stamp-reward__stars">
-          <Stars count={stars} size={32} />
-        </div>
-      )}
+      <div className="stamp-reward__score">
+        <ScoreDonut score={score} size={144} label="이번 점수" countUp />
+        {stars !== null && (
+          <div className="stamp-reward__stars">
+            <Stars count={stars} size={30} />
+          </div>
+        )}
+      </div>
       {course !== null && <CourseStarsLine course={course} />}
     </div>
   )
@@ -38,49 +43,37 @@ export function StampReward({ score, stars, course }: StampRewardProps) {
 
 function CourseStarsLine({ course }: { course: CourseStarsChange }) {
   const { before, after, required, unlocked, hasNext } = course
-  const percent = (stars: number) => (required > 0 ? (Math.min(Math.max(stars, 0), required) / required) * 100 : 0)
-  const remaining = Math.max(required - after, 0)
+  const reached = after >= required
+  const percent = reached ? 100 : (Math.max(after, 0) / required) * 100
   return (
-    <section
-      className="stamp-reward__course"
-      aria-label={`코스 별 ${before}개에서 ${after}개로, ${hasNext ? '다음 코스까지 ' : ''}필요한 별 ${required}개`}
-    >
+    <div className="stamp-reward__course" data-before={before}>
+      {unlocked !== null && (
+        <h2 className="stamp-reward__unlock">
+          <LockIcon size={24} />
+          {unlocked}코스가 열렸어요
+        </h2>
+      )}
       <div className="stamp-reward__course-head">
-        <span className="type-caption stamp-reward__muted">코스 별</span>
+        <span>모은 별</span>
         <span className="stamp-reward__count" aria-hidden="true">
-          <svg className="stars__star stars__star--filled" width={16} height={16} viewBox="0 0 24 24" aria-hidden="true">
-            <path d={STAR_PATH} strokeLinejoin="round" />
-          </svg>{' '}
-          <span className="stamp-reward__muted">{before}</span> <ArrowRightIcon size={16} />{' '}
-          <span className="stamp-reward__brick">{after}</span> / {required}
+          {reached ? `${after}개` : `${after} / ${required}`}
         </span>
       </div>
       <div
         className="stamp-reward__bar"
         role="progressbar"
-        aria-label="코스 별"
+        aria-label={hasNext ? '다음 코스까지 모은 별' : '모은 별'}
         aria-valuemin={0}
         aria-valuemax={required}
         aria-valuenow={Math.min(after, required)}
+        aria-valuetext={
+          unlocked !== null ? `별 ${after}개를 모아 ${unlocked}코스가 열렸어요` : reached ? `별 ${after}개` : undefined
+        }
       >
-        <span className="stamp-reward__bar-earned" style={{ width: `${percent(before)}%` }} />
-        {percent(after) > percent(before) && (
-          <span className="stamp-reward__bar-added" style={{ width: `${percent(after) - percent(before)}%` }} />
-        )}
+        <span className="stamp-reward__bar-fill" style={{ width: `${percent}%` }} />
       </div>
-      <div className="type-caption stamp-reward__note">
-        <span>
-          이번 스탬프 <span className="stamp-reward__brick">+{Math.max(after - before, 0)}</span>
-        </span>
-        {unlocked !== null ? (
-          <span className="stamp-reward__unlock" role="status">
-            {unlocked}코스가 열렸어요
-          </span>
-        ) : (
-          remaining > 0 && hasNext && <span>다음 코스까지 별 {remaining}개</span>
-        )}
-      </div>
-    </section>
+      {!reached && hasNext && <p className="stamp-reward__note">다음 코스까지 별 {required - after}개가 남았어요.</p>}
+    </div>
   )
 }
 

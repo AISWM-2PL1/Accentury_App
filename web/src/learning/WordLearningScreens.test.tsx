@@ -658,22 +658,26 @@ describe('WordReportScreen', () => {
     return { onNextStamp, onToMap }
   }
 
-  it('앱 바 「스탬프 완료」, 제목 「단어 학습 n 결과」, 점수 원(정답률)·별(이번 시도 stars)·코스 별 줄을 그린다', () => {
+  it('앱 바 「스탬프 완료」, 제목 「단어 학습 n 결과」, 점수 원(정답률)·별(이번 시도 stars)·「모은 별」 줄을 그린다', () => {
     renderReport(RESULT_STARS, COURSE)
     expect(screen.getByText('스탬프 완료')).toHaveClass('stamp-done-badge')
     expect(screen.getByRole('heading', { level: 1, name: '단어 학습 2 결과' })).toBeInTheDocument()
     expect(document.querySelector('.score-donut')).toHaveTextContent('50점')
     expect(screen.getByRole('img', { name: '별 3개 중 2개' })).toBeInTheDocument()
-    const course = screen.getByRole('region', { name: '코스 별 5개에서 7개로, 다음 코스까지 필요한 별 21개' })
-    // ★·→는 글자가 아니라 SVG다(티켓 1-1) — 글자는 숫자만 남는다
-    expect(course.querySelector('.stamp-reward__count')).toHaveTextContent(/^5 7 \/ 21$/)
-    expect(course.querySelectorAll('.stamp-reward__count svg')).toHaveLength(2)
-    expect(within(course).getByRole('progressbar', { name: '코스 별' })).toHaveAttribute('aria-valuenow', '7')
-    // 이번에 더한 칸이 앞 칸과 따로 그려진다
-    expect(course.querySelector<HTMLElement>('.stamp-reward__bar-earned')!.style.width).toBe(`${(5 / 21) * 100}%`)
-    expect(course.querySelector<HTMLElement>('.stamp-reward__bar-added')!.style.width).toBe(`${(7 / 21) * 100 - (5 / 21) * 100}%`)
-    expect(course).toHaveTextContent('이번 스탬프 +2')
-    expect(course).toHaveTextContent('다음 코스까지 별 14개')
+    // KAN-368 2단계: 「모은 별 after / required」 + 막대 한 칸 + 「다음 코스까지 별 n개가 남았어요.」 — 전 값·「이번 스탬프 +n」은 글자로 없다
+    const bar = screen.getByRole('progressbar', { name: '다음 코스까지 모은 별' })
+    expect(bar).toHaveAttribute('aria-valuenow', '7')
+    expect(bar).toHaveAttribute('aria-valuemax', '21')
+    expect(bar).not.toHaveAttribute('aria-valuetext')
+    expect(bar.querySelector<HTMLElement>('.stamp-reward__bar-fill')!.style.width).toBe(`${(7 / 21) * 100}%`)
+    const course = bar.closest<HTMLElement>('.stamp-reward__course')!
+    expect(course).toHaveAttribute('data-before', '5') // 4단계 움직임(전 → 후)이 쓸 전 값
+    expect(course.querySelector('.stamp-reward__count')).toHaveTextContent(/^7 \/ 21$/)
+    expect(course.querySelector('.stamp-reward__count')).toHaveAttribute('aria-hidden', 'true')
+    expect(within(course).getByText('모은 별')).toBeInTheDocument()
+    expect(within(course).getByText('다음 코스까지 별 14개가 남았어요.')).toBeInTheDocument()
+    expect(course).not.toHaveTextContent('이번 스탬프')
+    expect(course).not.toHaveTextContent('5')
     expect(screen.queryByText(/코스가 열렸어요/)).toBeNull()
   })
 
@@ -710,32 +714,58 @@ describe('WordReportScreen', () => {
     expect(onToMap).toHaveBeenCalledTimes(1)
   })
 
-  it('이번 결과로 코스 별이 필요 별에 처음 닿으면 「다음 코스까지」 자리에 「n코스가 열렸어요」', () => {
+  it('이번 결과로 코스 별이 필요 별에 처음 닿으면 열린 자물쇠 + 「n코스가 열렸어요」, 「모은 별 n개」, 막대 100%', () => {
     renderReport(RESULT_STARS, { course: 1, before: 20, after: 22, required: 21, unlocked: 2, hasNext: true })
-    expect(screen.getByRole('status')).toHaveTextContent('2코스가 열렸어요')
-    expect(screen.queryByText(/다음 코스까지/)).toBeNull()
-    expect(screen.getByRole('progressbar', { name: '코스 별' })).toHaveAttribute('aria-valuenow', '21')
+    const title = screen.getByRole('heading', { level: 2, name: '2코스가 열렸어요' })
+    expect(title.querySelector('.lock__shackle')).not.toBeNull()
+    expect(screen.queryByText(/다음 코스까지 별/)).toBeNull()
+    const bar = screen.getByRole('progressbar', { name: '다음 코스까지 모은 별' })
+    expect(bar).toHaveAttribute('aria-valuenow', '21')
+    expect(bar).toHaveAttribute('aria-valuetext', '별 22개를 모아 2코스가 열렸어요')
+    expect(bar.querySelector<HTMLElement>('.stamp-reward__bar-fill')!.style.width).toBe('100%')
+    expect(document.querySelector('.stamp-reward__count')).toHaveTextContent(/^22개$/)
   })
 
-  it('마지막 코스(hasNext false)면 별이 모자라도 「다음 코스까지 별 n개」가 없고 이름에서도 「다음 코스까지」를 뺀다 (PR #76 리뷰)', () => {
+  it('이미 필요 별에 닿아 있던 코스를 다시 하면 제목 줄·「다음 코스까지」 줄 없이 「모은 별 n개」, 막대 100%', () => {
+    renderReport(RESULT_STARS, { course: 1, before: 22, after: 23, required: 21, unlocked: null, hasNext: true })
+    expect(screen.queryByRole('heading', { level: 2, name: /코스가 열렸어요/ })).toBeNull()
+    expect(screen.queryByText(/다음 코스까지 별/)).toBeNull()
+    const bar = screen.getByRole('progressbar', { name: '다음 코스까지 모은 별' })
+    expect(bar).toHaveAttribute('aria-valuenow', '21')
+    expect(bar).toHaveAttribute('aria-valuetext', '별 23개')
+    expect(bar.querySelector<HTMLElement>('.stamp-reward__bar-fill')!.style.width).toBe('100%')
+    expect(document.querySelector('.stamp-reward__count')).toHaveTextContent(/^23개$/)
+  })
+
+  it('마지막 코스에서 필요 별에 닿으면 열 코스가 없어 제목 줄 없이 「모은 별 n개」, 막대 100%', () => {
+    renderReport(RESULT_STARS, { course: 5, before: 20, after: 21, required: 21, unlocked: null, hasNext: false })
+    expect(screen.queryByText(/코스가 열렸어요/)).toBeNull()
+    expect(screen.queryByText(/다음 코스까지/)).toBeNull()
+    const bar = screen.getByRole('progressbar', { name: '모은 별' })
+    expect(bar).toHaveAttribute('aria-valuetext', '별 21개')
+    expect(bar.querySelector<HTMLElement>('.stamp-reward__bar-fill')!.style.width).toBe('100%')
+    expect(document.querySelector('.stamp-reward__count')).toHaveTextContent(/^21개$/)
+  })
+
+  it('마지막 코스(hasNext false)면 별이 모자라도 「다음 코스까지 별 n개가 남았어요.」가 없고 막대 이름에서도 「다음 코스까지」를 뺀다 (PR #76 리뷰)', () => {
     renderReport(RESULT_STARS, { ...COURSE, hasNext: false })
-    const course = screen.getByRole('region', { name: '코스 별 5개에서 7개로, 필요한 별 21개' })
-    expect(course).toHaveTextContent('이번 스탬프 +2')
+    const bar = screen.getByRole('progressbar', { name: '모은 별' })
+    const course = bar.closest<HTMLElement>('.stamp-reward__course')!
+    expect(course.querySelector('.stamp-reward__count')).toHaveTextContent(/^7 \/ 21$/)
     expect(course).not.toHaveTextContent('다음 코스까지')
   })
 
-  it('필요 별이 0이면 막대 폭이 NaN이 아니라 0%다 (PR #76 리뷰)', () => {
+  it('필요 별이 0이면 막대 폭이 NaN이 아니다 — 0개로 이미 닿은 셈이라 100% (PR #76 리뷰)', () => {
     renderReport(RESULT_STARS, { ...COURSE, before: 0, after: 0, required: 0 })
-    const course = screen.getByRole('region', { name: /코스 별/ })
-    expect(course.querySelector<HTMLElement>('.stamp-reward__bar-earned')!.style.width).toBe('0%')
-    expect(course.querySelector('.stamp-reward__bar-added')).toBeNull()
+    const bar = screen.getByRole('progressbar', { name: /모은 별/ })
+    expect(bar.querySelector<HTMLElement>('.stamp-reward__bar-fill')!.style.width).toBe('100%')
   })
 
   it('KAN-359 전(완료 응답에 stars 없음)이면 별·코스 별 줄 없이 점수 원과 문항별 결과만 그린다 (4-5)', () => {
     renderReport(RESULT, COURSE)
     expect(document.querySelector('.score-donut')).toHaveTextContent('50점')
     expect(screen.queryByRole('img', { name: /별 3개 중/ })).toBeNull()
-    expect(screen.queryByRole('region', { name: /코스 별/ })).toBeNull()
+    expect(screen.queryByRole('progressbar', { name: /모은 별/ })).toBeNull()
     expect(screen.getAllByRole('listitem')).toHaveLength(2)
     expect(screen.getByText('스탬프 완료')).toBeInTheDocument()
   })
@@ -743,11 +773,11 @@ describe('WordReportScreen', () => {
   it('stars는 있고 구간 요약이 없으면(course null) 별만 그리고 코스 별 줄을 숨긴다', () => {
     renderReport(RESULT_STARS, null)
     expect(screen.getByRole('img', { name: '별 3개 중 2개' })).toBeInTheDocument()
-    expect(screen.queryByRole('region', { name: /코스 별/ })).toBeNull()
+    expect(screen.queryByRole('progressbar', { name: /모은 별/ })).toBeNull()
   })
 })
 
-describe('성적표 「코스 별」 — 라우트가 구간 요약을 다시 받는다 (KAN-359 목)', () => {
+describe('성적표 「모은 별」 — 라우트가 구간 요약을 다시 받는다 (KAN-359 목)', () => {
   const LEVELS = (collected: number) => ({
     totalStars: collected,
     starThresholds: [30, 70],
@@ -776,15 +806,16 @@ describe('성적표 「코스 별」 — 라우트가 구간 요약을 다시 �
 
   afterEach(() => vi.useRealTimers())
 
-  it('들어가기 전 별(prop)과 완료 뒤 다시 받은 collectedStars로 「★ 5 → 7 / 21」을 그린다', async () => {
+  it('완료 뒤 다시 받은 collectedStars로 「7 / 21」을 그리고 들어가기 전 별(prop)은 전 값으로 남긴다', async () => {
     const { calls } = renderRoute(
       { ...happyRoutes(), '/complete': ok({ ...RESULT, stars: 2 }), '/v0/learning/levels': ok(LEVELS(7)) },
       'acc',
       { courseStars: { collected: 5, required: 21 } },
     )
     await finishSet()
-    expect(await screen.findByText('이번 스탬프')).toBeInTheDocument()
-    expect(document.querySelector('.stamp-reward__count')).toHaveTextContent(/^5 7 \/ 21$/)
+    expect(await screen.findByText('다음 코스까지 별 14개가 남았어요.')).toBeInTheDocument()
+    expect(document.querySelector('.stamp-reward__count')).toHaveTextContent(/^7 \/ 21$/)
+    expect(document.querySelector('.stamp-reward__course')).toHaveAttribute('data-before', '5')
     // 완료 요청 다음에 요약을 읽는다 — 끝난 뒤 값이어야 한다
     const paths = calls.map((c) => c.path)
     expect(paths.indexOf('/v0/learning/levels')).toBeGreaterThan(paths.indexOf('/v0/learning/word-attempts/a1/complete'))
@@ -807,7 +838,7 @@ describe('성적표 「코스 별」 — 라우트가 구간 요약을 다시 �
       { courseStars: { collected: 22, required: 21 } },
     )
     await finishSet()
-    expect(await screen.findByText('이번 스탬프')).toBeInTheDocument()
+    expect(await screen.findByRole('progressbar', { name: '다음 코스까지 모은 별' })).toHaveAttribute('aria-valuetext', '별 24개')
     expect(screen.queryByText(/코스가 열렸어요/)).toBeNull()
   })
 
@@ -815,7 +846,7 @@ describe('성적표 「코스 별」 — 라우트가 구간 요약을 다시 �
     const { calls } = renderRoute(happyRoutes(), 'acc', { courseStars: { collected: 5, required: 21 } })
     await finishSet()
     expect(screen.queryByRole('img', { name: /별 3개 중/ })).toBeNull()
-    expect(screen.queryByText('이번 스탬프')).toBeNull()
+    expect(screen.queryByRole('progressbar', { name: /모은 별/ })).toBeNull()
     expect(calls.some((c) => c.path.endsWith('/levels'))).toBe(false)
   })
 
@@ -834,7 +865,7 @@ describe('성적표 「코스 별」 — 라우트가 구간 요약을 다시 �
     await act(() => vi.advanceTimersByTimeAsync(1))
     expect(report()).toBeInTheDocument()
     expect(screen.getByRole('img', { name: '별 3개 중 2개' })).toBeInTheDocument()
-    expect(screen.queryByText('이번 스탬프')).toBeNull()
+    expect(screen.queryByRole('progressbar', { name: /모은 별/ })).toBeNull()
   })
 
   it('요약 조회가 실패해도(404) 성적표는 선다 — 별은 그리고 코스 별 줄만 숨긴다', async () => {
@@ -845,7 +876,7 @@ describe('성적표 「코스 별」 — 라우트가 구간 요약을 다시 �
     )
     await finishSet()
     expect(screen.getByRole('img', { name: '별 3개 중 2개' })).toBeInTheDocument()
-    expect(screen.queryByText('이번 스탬프')).toBeNull()
+    expect(screen.queryByRole('progressbar', { name: /모은 별/ })).toBeNull()
   })
 })
 

@@ -571,23 +571,26 @@ export function IntonationReportScreen({
         )}
         {pending !== null && pendingAt !== null && (
           <>
-            <button
-              type="button"
-              className="intonation-pending"
-              aria-label={`${pendingAt + 1}번째 대사 ${PENDING_STATUS[pending]}, 상세 보기`}
-              onClick={() => onOpen(pendingAt)}
-            >
-              <span className="intonation-pending__title">{PENDING_BOX[pending].title}</span>
-              <span className="intonation-pending__note">
-                {PENDING_BOX[pending].note(pendingAt + 1)[0]}
-                <br />
-                {PENDING_BOX[pending].note(pendingAt + 1)[1]}
-              </span>
-              <span className="intonation-pending__action">
-                {PENDING_BOX[pending].action}
-                <ChevronRightIcon size={16} />
-              </span>
-            </button>
+            {/* 점수 원·별과 같은 220 높이 영역 가운데 (KAN-368 2단계, 시안 A3) */}
+            <div className="intonation-pending-slot">
+              <button
+                type="button"
+                className="intonation-pending"
+                aria-label={`${pendingAt + 1}번째 대사 ${PENDING_STATUS[pending]}, 상세 보기`}
+                onClick={() => onOpen(pendingAt)}
+              >
+                <span className="intonation-pending__title">{PENDING_BOX[pending].title}</span>
+                <span className="intonation-pending__note">
+                  {PENDING_BOX[pending].note(pendingAt + 1)[0]}
+                  <br />
+                  {PENDING_BOX[pending].note(pendingAt + 1)[1]}
+                </span>
+                <span className="intonation-pending__action">
+                  {PENDING_BOX[pending].action}
+                  <ChevronRightIcon size={16} />
+                </span>
+              </button>
+            </div>
             <p className="intonation-pending__guide">
               {scores.some((s) => s !== null) && (
                 <>
