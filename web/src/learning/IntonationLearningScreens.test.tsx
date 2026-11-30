@@ -82,8 +82,8 @@ const tabBar = () => screen.queryByRole('navigation', { name: '탭 바' })
 /** 성적표 점수 원 (StampReward) — count-up 중에도 스크린 리더 글자에 끝 값이 있다 */
 const reportDonut = () => document.querySelector('.stamp-reward .score-donut')
 
-/** 「다시 연습할 대사」 카드 버튼 */
-const practiceCard = () => screen.getByRole('region', { name: '다시 연습할 대사' }).querySelector('button')!
+/** 성적표 「대사별 결과」의 n번째 대사 행 (KAN-368 1단계) — 점선 상자(「n번째 대사 상태, 상세 보기」)와 이름이 겹치지 않게 쉼표까지 */
+const line = (n: number) => screen.getByRole('button', { name: new RegExp(`^${n}번째 대사,`) })
 
 /** 화면 안의 버튼 이름 목록 — 출구가 정확히 하나인지 볼 때 쓴다 */
 const buttonNames = () => screen.queryAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)
@@ -162,7 +162,7 @@ describe('A-2 카드 로드 실패', () => {
 const attempt = (attemptId: string, status: string, extra: Record<string, unknown> = {}) => ({
   attemptId, contentVersion: 'v1', cardId: 'c1', status, pollAfterMs: 1000, ...extra,
 })
-/** 코멘트 하나(「밥」 올리기) — 「다시 연습할 대사」 카드의 조언 줄(①)은 코멘트가 있을 때만 선다 */
+/** 코멘트 하나(「밥」 올리기) — 결과 상세의 음절 표시·코멘트에 쓴다 (성적표 행에는 조언을 넣지 않는다, KAN-368) */
 const FB: PitchFeedbackItem[] = [{ word: '밥', raise: '밥', lower: null, split: false }]
 const completed = (attemptId: string, score = 80, previousScore: number | null = null, pitchFeedback: PitchFeedbackItem[] = FB) =>
   ok(attempt(attemptId, 'COMPLETED', { score, pitchFeedback, previousScore }))
@@ -350,7 +350,7 @@ describe('뒤 폴링 → 대기 → 결과 목록 → 상세', () => {
   }
   const advance = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
   const stageOf = (label: string) => screen.getByText(label).closest('.analysis-step')?.getAttribute('data-state')
-  const row = (label: string) => screen.getByRole('button', { name: new RegExp(label) })
+  const row = (label: string) => screen.getByRole('button', { name: new RegExp(`^${label},`) })
   const SUMMARY = '억양 학습 2 결과'
 
   afterEach(() => vi.useRealTimers())
@@ -392,7 +392,7 @@ describe('뒤 폴링 → 대기 → 결과 목록 → 상세', () => {
     expect(screen.getByText('분석에 조금 더 걸리고 있어요. 곧 끝나요')).toBeInTheDocument()
   })
 
-  it('성적표 (5-4): 「스탬프 완료」·점수 원·별, ✕ 없음, 「다시 연습할 대사」는 최저점 대사, 하단 [다음 스탬프]·「지도로」', async () => {
+  it('성적표 (5-4, KAN-368): 「스탬프 완료」·점수 원·별, ✕ 없음, 「대사별 결과」 행 전부·최저점 행에 「다시 연습」, 하단 [다음 스탬프]·「지도로」', async () => {
     const { exits } = await toEnd({ la_1: completed('la_1', 80), la_2: completed('la_2', 62, 75) })
     expect(screen.getByText('스탬프 완료')).toBeInTheDocument()
     expect(reportDonut()).toHaveTextContent('71점')
@@ -402,14 +402,15 @@ describe('뒤 폴링 → 대기 → 결과 목록 → 상세', () => {
     // 옛 「코스를 마쳤어요」·「평균 n점」·「n번 문항」 목록은 없다
     expect(screen.queryByText(/마쳤어요|평균|번 문항/)).toBeNull()
 
-    const card = practiceCard()
-    expect(card).toHaveTextContent('뭇나') // 62점인 2번째 대사 「밥 뭇나」(밥에 음절 표시)
-    expect(card).not.toHaveTextContent('안녕하능교')
-    expect(card).toHaveTextContent('▼13')
-    expect(card).toHaveTextContent('지난번 75점보다 13점 하락')
-    expect(card).toHaveTextContent('「밥」 음절을 더 높여 보세요')
-    expect(card.querySelector('.score-donut')).toHaveTextContent('62점')
-    expect(screen.getByRole('img', { name: '밥, 더 높이기, 1번' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: '대사별 결과' })).toBeInTheDocument()
+    expect(line(1)).toHaveAccessibleName('1번째 대사, 안녕하능교, 80점, 상세 보기')
+    expect(line(2)).toHaveAccessibleName('2번째 대사, 밥 뭇나, 62점, 다시 연습, 상세 보기') // 62점인 2번째 대사가 최저점
+    expect(line(2)).toHaveTextContent('다시 연습')
+    expect(line(1)).not.toHaveTextContent('다시 연습')
+    // 행에는 증감·지난번 점수·조언·음절 표시를 넣지 않는다 — 결과 상세에서 본다
+    expect(screen.queryByText(/▼13|지난번|음절을/)).toBeNull()
+    expect(screen.queryByRole('img', { name: '밥, 더 높이기, 1번' })).toBeNull()
+    expect(screen.queryByRole('region', { name: '다시 연습할 대사' })).toBeNull()
 
     fireEvent.click(screen.getByRole('button', { name: /다음 스탬프/ }))
     expect(exits.toNextStamp).toHaveBeenCalledTimes(1)
@@ -417,16 +418,16 @@ describe('뒤 폴링 → 대기 → 결과 목록 → 상세', () => {
     expect(exits.toMap).toHaveBeenCalledTimes(1)
   })
 
-  it('최저점이 동점이면 앞 대사, 그 대사에 코멘트가 없어도 카드는 서고 조언 줄(①)만 없다 (PR #76 리뷰)', async () => {
+  it('최저점이 동점이면 앞 대사에 「다시 연습」, 그 대사에 코멘트가 없어도 선다 (PR #76 리뷰)', async () => {
     await toEnd({ la_1: completed('la_1', 60, null, []), la_2: completed('la_2', 60) })
     expect(screen.getByRole('heading', { name: SUMMARY })).toBeInTheDocument()
-    expect(practiceCard().querySelector('.score-donut')).toHaveTextContent('60점')
-    expect(practiceCard().querySelector('.intonation-practice__tip')).toBeNull()
+    expect(line(1)).toHaveAccessibleName('1번째 대사, 안녕하능교, 60점, 다시 연습, 상세 보기')
+    expect(line(2)).toHaveAccessibleName('2번째 대사, 밥 뭇나, 60점, 상세 보기')
   })
 
-  it('성적표 › → 결과 상세 (s-08): 위 「← 결과 목록으로」·카드 한 장·주 버튼 [다시 말해 보기], ✕ 없음 → 성적표로', async () => {
+  it('성적표 행 → 결과 상세 (s-08): 위 「← 결과 목록으로」·카드 한 장·주 버튼 [다시 말해 보기], ✕ 없음 → 성적표로', async () => {
     await toEnd({ la_1: completed('la_1', 80), la_2: completed('la_2', 62) })
-    fireEvent.click(practiceCard())
+    fireEvent.click(line(2))
     expect(screen.getByText('억양 학습 2 · 2번째 대사')).toBeInTheDocument()
     expect(screen.getByRole('group', { name: '억양 점수 62점, 첫 기록' })).toBeInTheDocument()
     expect(screen.getByText('첫 기록')).toBeInTheDocument()
@@ -443,7 +444,7 @@ describe('뒤 폴링 → 대기 → 결과 목록 → 상세', () => {
       la_2: completed('la_2', 62),
       la_3: [processing('la_3'), completed('la_3', 86, 62)],
     })
-    fireEvent.click(practiceCard())
+    fireEvent.click(line(2))
     fireEvent.click(screen.getByRole('button', { name: '다시 말해 보기' }))
     expect(start).toHaveBeenCalledTimes(3)
     expect(JSON.parse(start.mock.calls[2][0]).cardId).toBe('c2')
@@ -467,13 +468,14 @@ describe('뒤 폴링 → 대기 → 결과 목록 → 상세', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '결과 목록으로' }))
     expect(reportDonut()).toHaveTextContent('83점') // (80 + 86) / 2
-    // 이제 두 대사 모두 ★3 경계(70) 이상이라 「다시 연습할 대사」 카드가 없다
-    expect(screen.queryByRole('region', { name: '다시 연습할 대사' })).toBeNull()
+    // 이제 두 대사 모두 ★3 경계(70) 이상이라 「다시 연습」 행이 없다
+    expect(line(2)).toHaveAccessibleName('2번째 대사, 밥 뭇나, 86점, 상세 보기')
+    expect(screen.queryByText('다시 연습')).toBeNull()
   })
 
   it('복귀 모드 A-2에서 회신 없이 [결과 목록으로] → 성적표, 점수는 그대로', async () => {
     await toEnd({ la_1: completed('la_1', 80), la_2: completed('la_2', 62) })
-    fireEvent.click(practiceCard())
+    fireEvent.click(line(2))
     fireEvent.click(screen.getByRole('button', { name: '다시 말해 보기' }))
     fireEvent.click(screen.getByRole('button', { name: '결과 목록으로' }))
     expect(screen.getByRole('heading', { name: SUMMARY })).toBeInTheDocument()
@@ -533,9 +535,10 @@ describe('뒤 폴링 → 대기 → 결과 목록 → 상세', () => {
   ])('%s 행 「다시 녹음 필요」 → 문구 + [다시 녹음]·[결과 목록으로] → 같은 카드 녹음 1회', async (code, message, showsLine) => {
     const { start } = await toEnd({ la_1: completed('la_1', 80), la_2: failed('la_2', code) })
     expect(row('2번째 대사')).toHaveTextContent('다시 녹음 필요')
-    // 점수 없는 대사가 섞이면 스탬프 점수·별·「스탬프 완료」를 보이지 않는다 (혼자 정한 사항, 5-4)
+    // 점수 없는 대사가 섞이면 스탬프 점수·별·「스탬프 완료」를 보이지 않는다 (혼자 정한 사항, 5-4) — 채점된 대사 점수는 행에 남는다 (KAN-368)
     expect(reportDonut()).toBeNull()
     expect(screen.queryByText('스탬프 완료')).toBeNull()
+    expect(row('1번째 대사')).toHaveTextContent('80점')
     fireEvent.click(row('2번째 대사'))
     expect(screen.getByText(message)).toBeInTheDocument()
     expect(buttonNames()).toEqual(['다시 녹음', '결과 목록으로', '닫기'])
@@ -574,7 +577,8 @@ describe('뒤 폴링 → 대기 → 결과 목록 → 상세', () => {
     await advance(6_000)
     expect(screen.getByText('70점')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: '결과 목록으로' }))
-    expect(screen.queryByRole('button', { name: /2번째 대사/ })).toBeNull() // 끝난 대사는 행에서 빠진다
+    expect(row('2번째 대사')).toHaveAccessibleName('2번째 대사, 밥 뭇나, 70점, 상세 보기') // 끝난 대사는 점수 행이 된다 (KAN-368)
+    expect(screen.queryByText('다시 확인해 주세요')).toBeNull() // 점선 상자도 걷힌다
     expect(reportDonut()).toHaveTextContent('75점')
   })
 
@@ -729,44 +733,106 @@ describe('성적표 (s-07-A)', () => {
     expect(screen.getByText('스탬프 완료')).toBeInTheDocument()
   })
 
-  it('분석이 끝나지 않은 대사는 목록 행(분석 중·다시 녹음 필요·확인 필요) — 점수·별·「스탬프 완료」는 없다, 행을 누르면 그 대사', () => {
+  const pend = (outcome: Exclude<CardResult['outcome'], 'completed'>): CardResult => ({ attemptId: 'a', outcome })
+  /** 점선 상자 — 이름이 「n번째 대사 상태, 상세 보기」 (행은 「n번째 대사,」로 시작) */
+  const pendingBox = () => screen.queryByRole('button', { name: /^\d+번째 대사 [^,]+, 상세 보기$/ })
+  const SCORED_NOTE = '채점된 대사 점수는 남아 있어요.'
+  const TOTAL_NOTE = '전체 점수와 별은 아직 정해지지 않았어요.'
+
+  it('모든 대사가 「대사별 결과」 행 — 순번·대사 원문·점수, 어느 행이든 누르면 그 대사를 연다 (KAN-368)', () => {
     const onOpen = vi.fn()
-    renderReport({ c0: { attemptId: 'a', outcome: 'processing' }, c1: { attemptId: 'a', outcome: 'quiet' }, c2: { attemptId: 'a', outcome: 'timeout' } }, onOpen)
-    expect(buttonNames()).toEqual(['1번째 대사분석 중', '2번째 대사다시 녹음 필요', '3번째 대사확인 필요', '다음 스탬프', '지도로'])
+    renderReport({ c0: done(92), c1: done(64), c2: done(84) }, onOpen)
+    expect(buttonNames()).toEqual([
+      '1번째 대사, 가 가, 92점, 상세 보기',
+      '2번째 대사, 나 나, 64점, 다시 연습, 상세 보기',
+      '3번째 대사, 다 다, 84점, 상세 보기',
+      '다음 스탬프',
+      '지도로',
+    ])
+    expect(line(1)).toHaveTextContent('1가 가92점')
+    expect(pendingBox()).toBeNull()
+    for (const n of [1, 2, 3]) fireEvent.click(line(n))
+    expect(onOpen.mock.calls).toEqual([[0], [1], [2]])
+  })
+
+  it('「다시 연습」은 최저점 행에만(동점이면 앞), 최저점도 ★3 경계 이상이면 없다', () => {
+    const { unmount } = renderReport({ c0: done(90), c1: done(60), c2: done(60) })
+    expect(screen.getAllByText('다시 연습')).toHaveLength(1)
+    expect(line(2)).toHaveTextContent('다시 연습')
+    expect(line(2)).toHaveClass('intonation-line--flagged')
+    expect(line(1)).not.toHaveClass('intonation-line--flagged')
+    unmount()
+    renderReport({ c0: done(100), c1: done(70), c2: done(90) })
+    expect(screen.queryByText('다시 연습')).toBeNull()
+  })
+
+  it('행에는 표준어·증감·「첫 기록」·조언·작은 점수 원이 없다 — 결과 상세에서 본다', () => {
+    renderReport({ c0: done(50, [{ word: '가', raise: '가', lower: null, split: false }]), c1: done(40, [], 70), c2: done(80) })
+    const rows = document.querySelector('.intonation-lines')!
+    expect(rows).not.toHaveTextContent(/첫 기록|▼|▲|음절|안녕하세요/)
+    expect(rows.querySelector('.score-donut')).toBeNull()
+  })
+
+  it('채점 실패가 섞이면 채점된 점수는 행에 남고, 점수 원·별·「스탬프 완료」 대신 점선 상자 + 안내 두 줄', () => {
+    const onOpen = vi.fn()
+    renderReport({ c0: done(92), c1: pend('misread'), c2: done(84) }, onOpen)
+    expect(line(1)).toHaveTextContent('92점')
+    expect(line(3)).toHaveTextContent('84점')
+    expect(line(2)).toHaveAccessibleName('2번째 대사, 나 나, 다시 녹음 필요, 상세 보기')
+    expect(line(2)).toHaveClass('intonation-line--flagged')
+    expect(document.querySelector('.stamp-reward')).toBeNull()
     expect(document.querySelector('.score-donut')).toBeNull()
     expect(screen.queryByRole('img', { name: /별 3개 중/ })).toBeNull()
     expect(screen.queryByText('스탬프 완료')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: /^3번째/ }))
-    expect(onOpen).toHaveBeenCalledWith(2)
-  })
-
-  it('「다시 연습할 대사」는 완료된 대사 중 최저점(동점이면 앞)이고 ›를 누르면 그 대사를 연다', () => {
-    const onOpen = vi.fn()
-    const fb = (word: string) => [{ word, raise: null, lower: word[0], split: false }]
-    renderReport({ c0: done(90, fb('가')), c1: done(60, fb('나'), 70), c2: done(60, fb('다')) }, onOpen)
-    const card = practiceCard()
-    // 「나 나」의 첫 글자에 음절 표시 — 화살표는 글자가 아니라 SVG다(티켓 1-1)
-    expect(card).toHaveTextContent('나1 나')
-    expect(card.querySelector('.intonation-mark__sign svg')).toBeInTheDocument()
-    expect(card.querySelector('[role="img"]')).toHaveAccessibleName('나, 낮추기, 1번')
-    expect(card).toHaveTextContent('▼10')
-    expect(card).toHaveTextContent('「나」 음절을 낮춰 보세요')
-    expect(screen.getByRole('img', { name: '나, 낮추기, 1번' })).toHaveClass('intonation-mark--lower')
-    fireEvent.click(card)
+    expect(screen.queryByText('다시 연습')).toBeNull() // 채점된 최저점 84도 ★3 경계 이상
+    expect(pendingBox()).toHaveAccessibleName('2번째 대사 다시 녹음 필요, 상세 보기')
+    expect(document.querySelector('.intonation-pending__guide')).toHaveTextContent(SCORED_NOTE + TOTAL_NOTE)
+    fireEvent.click(pendingBox()!)
     expect(onOpen).toHaveBeenCalledWith(1)
   })
 
-  it('피드백이 빈 완료 결과여도 카드는 서고 조언 줄(①)은 없다 (PR #76 리뷰)', () => {
-    renderReport({ c0: done(90), c1: done(40), c2: done(80) })
-    const card = practiceCard()
-    expect(card).toHaveTextContent('나 나')
-    expect(card.querySelector('.intonation-practice__tip')).toBeNull()
-    expect(card).not.toHaveTextContent('①')
+  it('실패 섞임에서도 「다시 연습」은 채점된 행끼리 최저점', () => {
+    renderReport({ c0: done(40), c1: pend('failed'), c2: done(80) })
+    expect(line(1)).toHaveAccessibleName('1번째 대사, 가 가, 40점, 다시 연습, 상세 보기')
   })
 
-  it('첫 시도 대사의 카드는 증감 대신 「첫 기록」', () => {
-    renderReport({ c0: done(50, [{ word: '가', raise: '가', lower: null, split: false }]), c1: done(80), c2: done(80) })
-    expect(practiceCard()).toHaveTextContent('첫 기록')
+  it.each([
+    [['processing', 'timeout', 'quiet'], 3, '다시 녹음 필요', '다시 녹음해 주세요', '3번째 대사의 채점을마치지 못했어요.', '다시 녹음하기'],
+    [['processing', 'timeout', null], 2, '확인 필요', '다시 확인해 주세요', '2번째 대사의 분석이오래 걸리고 있어요.', '다시 확인하기'],
+    [[null, 'processing', 'processing'], 2, '분석 중', '분석하고 있어요', '2번째 대사를분석하는 중이에요.', '분석 화면 보기'],
+  ] as const)('점선 상자 %j → %i번째 대사 「%s」 (다시 녹음 필요 > 확인 필요 > 분석 중, 같으면 앞), 누르면 그 대사', (outcomes, n, status, title, note, action) => {
+    const onOpen = vi.fn()
+    const results: Record<string, CardResult> = {}
+    outcomes.forEach((o, i) => (results[`c${i}`] = o === null ? done(80) : pend(o)))
+    renderReport(results, onOpen)
+    const box = pendingBox()!
+    expect(box).toHaveAccessibleName(`${n}번째 대사 ${status}, 상세 보기`)
+    expect(box.querySelector('.intonation-pending__title')).toHaveTextContent(title)
+    expect(box.querySelector('.intonation-pending__note')).toHaveTextContent(note)
+    expect(box.querySelector('.intonation-pending__note br')).not.toBeNull()
+    expect(box.querySelector('.intonation-pending__action')).toHaveTextContent(action)
+    fireEvent.click(box)
+    expect(onOpen).toHaveBeenCalledWith(n - 1)
+  })
+
+  it('채점된 대사가 하나도 없으면 안내는 둘째 줄만, 행은 전부 상태 문구', () => {
+    renderReport({ c0: pend('processing'), c1: pend('quiet'), c2: pend('timeout') })
+    expect(document.querySelector('.intonation-pending__guide')).toHaveTextContent(new RegExp(`^${TOTAL_NOTE}$`))
+    expect(screen.queryByText(SCORED_NOTE, { exact: false })).toBeNull()
+    expect(buttonNames()).toEqual([
+      '2번째 대사 다시 녹음 필요, 상세 보기',
+      '1번째 대사, 가 가, 분석 중, 상세 보기',
+      '2번째 대사, 나 나, 다시 녹음 필요, 상세 보기',
+      '3번째 대사, 다 다, 확인 필요, 상세 보기',
+      '다음 스탬프',
+      '지도로',
+    ])
+  })
+
+  it('회신이 없는 대사는 행을 만들지 않는다', () => {
+    renderReport({ c0: done(80), c2: done(90) })
+    expect(screen.queryByRole('button', { name: /^2번째 대사/ })).toBeNull()
+    expect(line(3)).toHaveTextContent('90점')
   })
 })
 

@@ -19,8 +19,8 @@
  *    계정 토큰으로 `POST /v0/learning/intonation-cards/{cardId}/recordings`에 가짜 마이크 WAV를 올리고([uploadRecording]),
  *    202의 진짜 attemptId를 회신에 싣는다. 그 뒤 채점 조회는 가로채지 않는다 — 카드를 끝까지 연속으로 올린 뒤 성적표의
  *    점수(대사 점수 평균 반올림)·별을 서버 폴링 응답과 대조하고, 「지도로」에 도장·코스 지도에 「완료」(KAN-268)가 서는지 본다.
- *    가짜 AI 엔진은 해시 점수만 주고 segments를 안 줘 pitchFeedback이 늘 빈 배열이라 「다시 연습할 대사」 카드는 (최저점이 ★3 경계 미만이면) 서지만 조언 줄(①)과 음절 표시가 없다 —
- *    그 길(카드 → 결과 상세 → 다시 말해 보기 → 카드 피드백)과 [다음 스탬프]는 실업로드 + 채점 조회 가로채기로 본다.
+ *    가짜 AI 엔진은 해시 점수만 주고 segments를 안 줘 pitchFeedback이 늘 빈 배열이다 — 성적표 「대사별 결과」 행에는 코멘트가 안 들어가니(KAN-368)
+ *    점수·「다시 연습」(최저점이 ★3 경계 미만이면)만 본다. 그 길(최저점 행 → 결과 상세 → 다시 말해 보기 → 카드 피드백)과 [다음 스탬프]는 실업로드 + 채점 조회 가로채기로 본다.
  *    실패 출구는 엔진이 오독·분석 실패를 못 내므로 채점 조회를 가로채 만든다.
  *
  * 실제 녹음(마이크·녹음 화면)은 네이티브 몫이라 이 스펙 밖이다 — 에뮬레이터 확인이 덮는다
@@ -451,8 +451,8 @@ test('401 - 브리지로 토큰을 갱신한 뒤 같은 요청을 다시 보내 
   await expectMap(page)
 })
 
-/** 성적표의 분석 미완료 대사 행 — 위에서부터 대사 순서다 */
-const resultRows = (page: Page) => page.locator('.intonation-results .word-set-row')
+/** 성적표 「대사별 결과」 행 — 위에서부터 대사 순서다 (KAN-368 1단계, 채점 여부와 관계없이 회신 온 대사 전부) */
+const resultRows = (page: Page) => page.locator('.intonation-lines .intonation-line')
 
 /** 성적표가 섰고 점수 원(대사 점수 평균 반올림)·별·「스탬프 완료」가 맞는지 (KAN-347 5-4). KAN-359 전 서버라 「코스 별」 줄은 없다 */
 async function expectReport(page: Page, scores: number[]): Promise<void> {
@@ -511,11 +511,11 @@ test('실채점 - 카드를 연속으로 올리면 성적표의 점수·별이 �
   await expect(page.getByRole('heading', { level: 1, name: '억양 학습 1 결과' })).toBeVisible({ timeout: 90_000 })
   const scores = await waitServerCompleted(request, token, attemptIds)
   await expectReport(page, scores)
-  // 가짜 엔진은 코멘트가 없다 — 「다시 연습할 대사」 카드는 서고 조언 줄(①)만 없다 (PR #76 리뷰).
-  // 해시 점수가 전부 ★3 경계 이상이면 카드가 서지 않는다
-  const practice = page.getByRole('region', { name: '다시 연습할 대사' })
-  await expect(practice).toHaveCount(practiceIndex(scores) === null ? 0 : 1)
-  await expect(practice.locator('.intonation-practice__tip')).toHaveCount(0)
+  // 「대사별 결과」 행마다 서버 점수, 「다시 연습」은 최저점 행 하나 — 해시 점수가 전부 ★3 경계 이상이면 없다 (KAN-368)
+  await expect(resultRows(page).locator('.intonation-line__score')).toHaveText(scores.map((s) => `${s}점`))
+  const pick = practiceIndex(scores)
+  await expect(page.locator('.intonation-line__practice')).toHaveCount(pick === null ? 0 : 1)
+  if (pick !== null) await expect(resultRows(page).nth(pick)).toContainText('다시 연습')
 
   // 「지도로」 → 지도. 완료 저장 호출은 없고 서버가 시도 기록으로 계산한다 (KAN-268) — 방금 마친 스탬프에 도장이 찍히고
   // 지금 스탬프는 다음(단어 학습 2)이다. 코스 지도에서 억양 학습 1 카드가 「완료」다
@@ -530,11 +530,11 @@ test('실채점 - 카드를 연속으로 올리면 성적표의 점수·별이 �
 })
 
 /*
- * 성적표의 「다시 연습할 대사」 → 결과 상세(s-08) → [다시 말해 보기] → 카드 피드백(s-19) → 성적표 → [다음 스탬프] (KAN-347 5-3~5-5).
+ * 성적표의 최저점 행(「다시 연습」, KAN-368) → 결과 상세(s-08) → [다시 말해 보기] → 카드 피드백(s-19) → 성적표 → [다음 스탬프] (KAN-347 5-3~5-5).
  * 가짜 엔진은 코멘트를 못 내므로 화면의 채점 조회만 가로채 점수·코멘트·직전 점수를 정한다. 업로드는 진짜로 해서 서버에 완료 기록이
  * 남는다 — [다음 스탬프]가 진행을 다시 받았을 때 억양 학습 1이 완료로 계산돼 다음 스탬프(단어 학습 2)로 바로 들어간다.
  */
-test('다시 연습할 대사 - 최저점 대사 카드 › 결과 상세 → [다시 말해 보기] → 카드 피드백 ▲ → 성적표 → [다음 스탬프]는 지도를 거치지 않고 단어 학습 2', async ({
+test('다시 연습 - 최저점 대사 행 › 결과 상세 → [다시 말해 보기] → 카드 피드백 ▲ → 성적표 → [다음 스탬프]는 지도를 거치지 않고 단어 학습 2', async ({
   page,
   request,
 }) => {
@@ -577,10 +577,10 @@ test('다시 연습할 대사 - 최저점 대사 카드 › 결과 상세 → [�
     `${Math.round(scores.slice(0, total).reduce((a, b) => a + b, 0) / total)}점`,
   )
 
-  // 최저점(64) = 2번째 대사, 첫 시도라 「첫 기록」, 첫 코멘트 줄
-  const practice = page.getByRole('region', { name: '다시 연습할 대사' }).getByRole('button')
-  await expect(practice).toContainText('첫 기록')
-  await expect(practice).toContainText(`「${feedback[0].raise}」 음절을 더 높여 보세요`)
+  // 최저점(64) = 2번째 대사 행에 「다시 연습」 (KAN-368 — 「첫 기록」·코멘트는 결과 상세에서 본다)
+  const practice = resultRows(page).nth(1)
+  await expect(practice).toContainText('다시 연습')
+  await expect(practice).toContainText('64점')
   await practice.click()
 
   // 결과 상세 (s-08): 위 「← 결과 목록으로」, 카드 한 장, 주 버튼 [다시 말해 보기], ✕ 없음
@@ -648,7 +648,9 @@ test('실패 출구 - 오독·조용함·분석 실패 행은 「다시 녹음 �
   // 점수 있는 대사가 없으면 점수 원·별·「스탬프 완료」가 없다 (KAN-347 5-4)
   await expect(page.locator('.score-donut')).toHaveCount(0)
   await expect(page.getByText('스탬프 완료', { exact: true })).toHaveCount(0)
-  await expect(resultRows(page).locator('.word-set-row__meta')).toHaveText(cards.map(() => '다시 녹음 필요'))
+  await expect(resultRows(page).locator('.intonation-line__status')).toHaveText(cards.map(() => '다시 녹음 필요'))
+  // 점선 상자는 가장 앞 대사를 가리킨다 (KAN-368)
+  await expect(page.getByRole('button', { name: '1번째 대사 다시 녹음 필요, 상세 보기', exact: true })).toBeVisible()
 
   for (const [i, [, message, showsLine]] of exits.entries()) {
     await resultRows(page).nth(i).click()
