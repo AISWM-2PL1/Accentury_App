@@ -8,6 +8,8 @@ import {
   feedbackAdvice,
   feedbackComment,
   formatDelta,
+  PENDING_BOX,
+  pendingIndex,
   practiceIndex,
   reportScore,
   starsForScore,
@@ -134,5 +136,30 @@ describe('syllableMarks', () => {
 
   it('raise와 lower가 같은 글자면 raise만', () => {
     expect(syllableMarks('뭇나', [item('뭇나', '뭇', '뭇')])).toEqual([{ index: 0, mark: 'raise', commentNo: 1 }])
+  })
+})
+
+describe('성적표 점선 상자 pendingIndex (KAN-368 1단계)', () => {
+  it('미완료 대사가 없으면 null — 회신 없는 대사(null)는 건너뛴다', () => {
+    expect(pendingIndex([])).toBeNull()
+    expect(pendingIndex(['completed', null, 'completed'])).toBeNull()
+  })
+
+  it('다시 녹음 필요(misread·quiet·failed) > 확인 필요(timeout) > 분석 중(processing)', () => {
+    expect(pendingIndex(['processing', 'timeout', 'quiet'])).toBe(2)
+    expect(pendingIndex(['processing', 'failed', 'misread'])).toBe(1)
+    expect(pendingIndex(['processing', 'completed', 'timeout'])).toBe(2)
+    expect(pendingIndex(['completed', 'processing'])).toBe(1)
+  })
+
+  it('같은 상태면 앞 대사', () => {
+    expect(pendingIndex(['completed', 'timeout', 'timeout'])).toBe(1)
+    expect(pendingIndex(['misread', 'quiet', 'failed'])).toBe(0)
+  })
+
+  it('상태별 설명은 두 줄, 대사 번호를 넣는다', () => {
+    expect(PENDING_BOX.misread.note(2)).toEqual(['2번째 대사의 채점을', '마치지 못했어요.'])
+    expect(PENDING_BOX.timeout.note(3)).toEqual(['3번째 대사의 분석이', '오래 걸리고 있어요.'])
+    expect(PENDING_BOX.processing.note(1)).toEqual(['1번째 대사를', '분석하는 중이에요.'])
   })
 })

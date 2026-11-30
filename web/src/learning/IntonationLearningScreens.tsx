@@ -36,9 +36,13 @@ import { recordCard, useIntonationLearning, type CardResult, type IntonationLear
 import { SLOW_NOTICE_MS, WAITING_STAGES, waitingStage } from './intonationWaiting'
 import {
   deltaDescription,
-  feedbackAdvice,
   feedbackComment,
   formatDelta,
+  PENDING_BOX,
+  PENDING_NOTE_SCORED,
+  PENDING_NOTE_TOTAL,
+  PENDING_STATUS,
+  pendingIndex,
   practiceIndex,
   reportScore,
   starsForScore,
@@ -520,18 +524,11 @@ export function IntonationFeedbackScreen({
 // ── 성적표 (s-07-A, KAN-347 5-4) ──────────────────────────────────────────
 // 완료 저장 호출은 없다. 「지도로」·[다음 스탬프]가 진행을 다시 받으면 서버(KAN-268)가 completed를 계산해 준다(KAN-347 3단계).
 
-const ROW_STATUS: Record<Exclude<CardResult['outcome'], 'completed'>, string> = {
-  processing: '분석 중',
-  misread: '다시 녹음 필요',
-  quiet: '다시 녹음 필요',
-  failed: '다시 녹음 필요',
-  timeout: '확인 필요',
-}
-
 /**
  * 억양 성적표. 점수 = 이번에 녹음한 대사 전부의 채점 점수 평균 반올림, 「이번 스탬프」 별 = 그 점수 + `starThresholds`(없으면 30·70).
- * 점수가 없는 대사가 하나라도 있으면 점수 원·별·「코스 별」 줄과 「스탬프 완료」를 그리지 않는다 — 그 대사들은 목록 행으로 보인다.
- * 「다시 연습할 대사」는 최저점 대사 한 장(동점이면 앞), 그 대사에 코멘트가 없어도 카드는 서고 조언 줄(①)만 뺀다 — 서버는 저장된 피드백이 없으면 빈 목록을 준다(PR #76 리뷰).
+ * 점수가 없는 대사가 하나라도 있으면 점수 원·별·「코스 별」 줄과 「스탬프 완료」 대신 점선 상자 하나가 그 대사를 가리킨다([pendingIndex]).
+ * 「대사별 결과」는 회신이 온 대사 전부를 순서대로 한 행씩 — 채점된 대사는 점수, 아닌 대사는 상태 문구. 어느 행이든 누르면 그 대사 상세.
+ * 최저점 행(★3 경계 미만, [practiceIndex])에만 「다시 연습」 (KAN-368 1단계, 2026-11-30 결정 — 옛 「다시 연습할 대사」 큰 카드와 미완료 타일 줄을 대체)
  */
 export function IntonationReportScreen({
   course,
@@ -561,9 +558,9 @@ export function IntonationReportScreen({
   })
   const score = reportScore(scores)
   const pick = practiceIndex(scores, starThresholds)
-  const pickCard = pick === null ? undefined : course.cards[pick]
-  const pickResult = pickCard === undefined ? undefined : results[pickCard.cardId]
-  const practice = pickResult?.outcome === 'completed' ? pickResult : null
+  const pendingAt = score === null ? pendingIndex(course.cards.map((c) => results[c.cardId]?.outcome ?? null)) : null
+  const pendingResult = pendingAt === null ? undefined : results[course.cards[pendingAt].cardId]
+  const pending = pendingResult === undefined || pendingResult.outcome === 'completed' ? null : pendingResult.outcome
 
   return (
     <>
@@ -572,54 +569,72 @@ export function IntonationReportScreen({
         {score !== null && (
           <StampReward score={score} stars={starsForScore(score, starThresholds)} course={courseStars} />
         )}
-        {/* 분석이 끝나지 않은 대사(분석 중·다시 녹음 필요·확인 필요)는 지금처럼 목록 행 — 누르면 그 대사 상세 */}
-        {course.cards.some((c) => results[c.cardId] !== undefined && results[c.cardId].outcome !== 'completed') && (
-          <div className="intonation-results">
-            {course.cards.map((card, i) => {
-              const r = results[card.cardId]
-              if (r === undefined || r.outcome === 'completed') return null
-              return (
-                <button key={card.cardId} type="button" className="word-set-row intonation-result-tile" onClick={() => onOpen(i)}>
-                  <span className="type-body intonation-result__label">{i + 1}번째 대사</span>
-                  <span className="type-caption word-set-row__meta">{ROW_STATUS[r.outcome]}</span>
-                </button>
-              )
-            })}
-          </div>
-        )}
-        {practice !== null && pickCard !== undefined && pick !== null && (
-          <section className="intonation-practice" aria-labelledby="intonation-practice-title">
-            <h2 id="intonation-practice-title" className="type-title-sm">
-              다시 연습할 대사
-            </h2>
-            <button type="button" className="intonation-practice__card" onClick={() => onOpen(pick)}>
-              <span className="intonation-practice__main">
-                <span className="intonation-practice__copy">
-                  <span className="intonation-practice__dialect">
-                    <MarkedLine text={pickCard.dialect} marks={syllableMarks(pickCard.dialect, practice.feedback)} />
-                  </span>
-                  <span className="intonation-practice__meta">
-                    {pickCard.standard !== null && <span>{pickCard.standard}</span>}
-                    <span className="intonation-practice__delta" aria-hidden="true">
-                      {deltaText(practice.score, practice.previousScore)}
-                    </span>
-                    <span className="sr-only">{deltaDescription(practice.score, practice.previousScore)}</span>
-                  </span>
-                </span>
-                <ScoreDonut score={practice.score} size={48} />
-                <ChevronRightIcon />
+        {pending !== null && pendingAt !== null && (
+          <>
+            <button
+              type="button"
+              className="intonation-pending"
+              aria-label={`${pendingAt + 1}번째 대사 ${PENDING_STATUS[pending]}, 상세 보기`}
+              onClick={() => onOpen(pendingAt)}
+            >
+              <span className="intonation-pending__title">{PENDING_BOX[pending].title}</span>
+              <span className="intonation-pending__note">
+                {PENDING_BOX[pending].note(pendingAt + 1)[0]}
+                <br />
+                {PENDING_BOX[pending].note(pendingAt + 1)[1]}
               </span>
-              {practice.feedback.length > 0 && (
-                <span className="intonation-practice__tip">
-                  <span className="intonation-practice__no" aria-hidden="true">
-                    ①
-                  </span>
-                  {feedbackAdvice(practice.feedback[0])}
-                </span>
-              )}
+              <span className="intonation-pending__action">
+                {PENDING_BOX[pending].action}
+                <ChevronRightIcon size={16} />
+              </span>
             </button>
-          </section>
+            <p className="intonation-pending__guide">
+              {scores.some((s) => s !== null) && (
+                <>
+                  {PENDING_NOTE_SCORED}
+                  <br />
+                </>
+              )}
+              {PENDING_NOTE_TOTAL}
+            </p>
+          </>
         )}
+        <section className="intonation-lines" aria-labelledby="intonation-lines-title">
+          <h2 id="intonation-lines-title" className="type-title-sm intonation-lines__title">
+            대사별 결과
+          </h2>
+          {course.cards.map((card, i) => {
+            const r = results[card.cardId]
+            if (r === undefined) return null // 회신이 온 대사만 행이 된다
+            const done = r.outcome === 'completed'
+            const status = done ? `${r.score}점${i === pick ? ', 다시 연습' : ''}` : PENDING_STATUS[r.outcome]
+            const flagged = i === pick || !done
+            return (
+              <button
+                key={card.cardId}
+                type="button"
+                className={`intonation-line${flagged ? ' intonation-line--flagged' : ''}`}
+                aria-label={`${i + 1}번째 대사, ${card.dialect}, ${status}, 상세 보기`}
+                onClick={() => onOpen(i)}
+              >
+                <span className="intonation-line__no">{i + 1}</span>
+                <span className="intonation-line__copy">
+                  <span className="intonation-line__dialect">{card.dialect}</span>
+                  {i === pick && <span className="intonation-line__practice">다시 연습</span>}
+                </span>
+                {done ? (
+                  <span className="intonation-line__score">
+                    {r.score}
+                    <span className="intonation-line__unit">점</span>
+                  </span>
+                ) : (
+                  <span className="intonation-line__status">{PENDING_STATUS[r.outcome]}</span>
+                )}
+                <ChevronRightIcon />
+              </button>
+            )
+          })}
+        </section>
         <div className="item-screen__footer intonation-report__footer">
           <Button onClick={onNextStamp} style={{ width: '100%' }}>
             다음 스탬프

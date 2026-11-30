@@ -42,7 +42,7 @@ export function deltaDescription(score: number, previousScore: number | null): s
 }
 
 // 음절 글자 뒤 조사(을/를)를 받침으로 고르지 않으려고 「글자」 음절 꼴로 쓴다
-/** 코멘트에서 어절 이름을 뺀 조언 한 문장 — 성적표 「다시 연습할 대사」 카드의 첫 코멘트 줄 (시안 s-07-A) */
+/** 코멘트에서 어절 이름을 뺀 조언 한 문장 — [feedbackComment]가 어절 이름을 붙인다 (옛 성적표 「다시 연습할 대사」 카드 조언 줄은 KAN-368 1단계에서 없앴다) */
 export function feedbackAdvice(item: PitchFeedbackItem): string {
   const { raise, lower } = item
   if (item.split) return '경남 화자마다 높이는 음절이 달라요. 편하게 말해도 괜찮아요'
@@ -107,7 +107,7 @@ export function reportScore(scores: (number | null)[]): number | null {
 }
 
 /**
- * 「다시 연습할 대사」 — 점수가 가장 낮은 대사의 위치, 동점이면 앞 대사. 점수 있는 대사가 없거나
+ * 성적표 「다시 연습」 행(KAN-368 1단계, 옛 「다시 연습할 대사」 카드) — 점수가 가장 낮은 대사의 위치, 동점이면 앞 대사. 점수 있는 대사가 없거나
  * 최저점도 ★3 경계 이상이면(전부 잘 읽었으면) null — 100점 대사를 다시 연습하라고 내밀지 않는다
  */
 export function practiceIndex(scores: (number | null)[], thresholds?: readonly number[] | null): number | null {
@@ -116,4 +116,59 @@ export function practiceIndex(scores: (number | null)[], thresholds?: readonly n
     if (s !== null && (pick === null || s < scores[pick]!)) pick = i
   })
   return pick !== null && starsForScore(scores[pick]!, thresholds) < 3 ? pick : null
+}
+
+// ── 성적표 미완료 대사 (KAN-368 1단계, 2026-11-30 결정 「A안 결과 먼저」) ──────────────────
+
+/** 채점이 끝나지 않은 대사의 결과 상태 (`CardResult['outcome']`에서 completed를 뺀 것) */
+export type PendingOutcome = 'processing' | 'misread' | 'quiet' | 'failed' | 'timeout'
+
+/** 미완료 대사 상태 문구 — 성적표 행의 점수 자리와 점선 상자 접근성 이름에 쓴다 (KAN-254 5단계 목록 행 문구 그대로) */
+export const PENDING_STATUS: Record<PendingOutcome, string> = {
+  processing: '분석 중',
+  misread: '다시 녹음 필요',
+  quiet: '다시 녹음 필요',
+  failed: '다시 녹음 필요',
+  timeout: '확인 필요',
+}
+
+/** 점선 상자 문구. 설명은 두 줄(시안 A3의 「…채점을」 줄바꿈 꼴) */
+export interface PendingBoxCopy {
+  title: string
+  note: (n: number) => [string, string]
+  action: string
+}
+
+const RERECORD: PendingBoxCopy = {
+  title: '다시 녹음해 주세요',
+  note: (n) => [`${n}번째 대사의 채점을`, '마치지 못했어요.'],
+  action: '다시 녹음하기',
+}
+
+export const PENDING_BOX: Record<PendingOutcome, PendingBoxCopy> = {
+  misread: RERECORD,
+  quiet: RERECORD,
+  failed: RERECORD,
+  timeout: { title: '다시 확인해 주세요', note: (n) => [`${n}번째 대사의 분석이`, '오래 걸리고 있어요.'], action: '다시 확인하기' },
+  processing: { title: '분석하고 있어요', note: (n) => [`${n}번째 대사를`, '분석하는 중이에요.'], action: '분석 화면 보기' },
+}
+
+/** 점선 상자 아래 안내 — 채점된 대사가 하나도 없으면 둘째 줄만 */
+export const PENDING_NOTE_SCORED = '채점된 대사 점수는 남아 있어요.'
+export const PENDING_NOTE_TOTAL = '전체 점수와 별은 아직 정해지지 않았어요.'
+
+/** 사용자가 손댈 수 있는 것부터 — 다시 녹음 필요 > 확인 필요 > 분석 중 */
+const PENDING_RANK: Record<PendingOutcome, number> = { misread: 0, quiet: 0, failed: 0, timeout: 1, processing: 2 }
+
+/**
+ * 점선 상자가 가리킬 대사 위치 — 미완료 대사 중 상태 우선순위가 가장 높은 것, 같으면 앞 대사.
+ * 미완료 대사가 없으면 null. `outcomes`는 대사 순서, 회신 없는 대사는 null
+ */
+export function pendingIndex(outcomes: (PendingOutcome | 'completed' | null)[]): number | null {
+  let pick: number | null = null
+  outcomes.forEach((o, i) => {
+    if (o === null || o === 'completed') return
+    if (pick === null || PENDING_RANK[o] < PENDING_RANK[outcomes[pick] as PendingOutcome]) pick = i
+  })
+  return pick
 }
