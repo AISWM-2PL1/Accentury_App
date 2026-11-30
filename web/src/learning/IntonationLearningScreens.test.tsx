@@ -398,7 +398,7 @@ describe('뒤 폴링 → 대기 → 결과 목록 → 상세', () => {
     expect(reportDonut()).toHaveTextContent('71점')
     expect(screen.getByRole('img', { name: '별 3개 중 3개' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '닫기' })).toBeNull()
-    expect(screen.queryByRole('region', { name: /코스 별/ })).toBeNull() // KAN-359 전이면 「코스 별」 줄을 숨긴다
+    expect(screen.queryByRole('progressbar', { name: /모은 별/ })).toBeNull() // KAN-359 전이면 「모은 별」 줄을 숨긴다
     // 옛 「코스를 마쳤어요」·「평균 n점」·「n번 문항」 목록은 없다
     expect(screen.queryByText(/마쳤어요|평균|번 문항/)).toBeNull()
 
@@ -482,7 +482,7 @@ describe('뒤 폴링 → 대기 → 결과 목록 → 상세', () => {
     expect(reportDonut()).toHaveTextContent('71점')
   })
 
-  it('KAN-359 구간 요약이 있으면 「코스 별」 줄(전 → 후)과 starThresholds로 별을 그린다', async () => {
+  it('KAN-359 구간 요약이 있으면 「모은 별」 줄(after / required, 전 값은 data-before)과 starThresholds로 별을 그린다', async () => {
     const levels = (collected: number) =>
       ok({
         totalStars: collected,
@@ -499,11 +499,14 @@ describe('뒤 폴링 → 대기 → 결과 목록 → 상세', () => {
     expect(calls.filter((p) => p.endsWith('/levels'))).toHaveLength(1)
     expect(screen.getByRole('heading', { name: SUMMARY })).toBeInTheDocument()
     expect(screen.getByRole('img', { name: '별 3개 중 1개' })).toBeInTheDocument() // 76 < 80 → ★1 (앱 상수였다면 ★3)
-    expect(screen.getByRole('region', { name: '코스 별 5개에서 7개로, 다음 코스까지 필요한 별 21개' })).toBeInTheDocument()
-    expect(screen.getByText('다음 코스까지 별 14개')).toBeInTheDocument()
+    const bar = screen.getByRole('progressbar', { name: '다음 코스까지 모은 별' })
+    expect(bar).toHaveAttribute('aria-valuenow', '7')
+    expect(bar.closest('.stamp-reward__course')).toHaveAttribute('data-before', '5')
+    expect(document.querySelector('.stamp-reward__count')).toHaveTextContent(/^7 \/ 21$/)
+    expect(screen.getByText('다음 코스까지 별 14개가 남았어요.')).toBeInTheDocument()
   })
 
-  it('구간 요약이 응답 없이 걸려도 제한 시간(3초) 뒤 성적표가 「코스 별」 줄 없이 선다 — 별은 앱 상수', async () => {
+  it('구간 요약이 응답 없이 걸려도 제한 시간(3초) 뒤 성적표가 「모은 별」 줄 없이 선다 — 별은 앱 상수', async () => {
     const hang = (path: string) => (path.endsWith('/levels') ? new Promise<Response>(() => {}) : undefined)
     await toEnd({ la_1: completed('la_1', 80), la_2: completed('la_2', 72) }, vi.fn(), 2, hang, {
       courseStars: { collected: 5, required: 21 },
@@ -514,10 +517,10 @@ describe('뒤 폴링 → 대기 → 결과 목록 → 상세', () => {
     await advance(1)
     expect(screen.getByRole('heading', { name: SUMMARY })).toBeInTheDocument()
     expect(screen.getByRole('img', { name: '별 3개 중 3개' })).toBeInTheDocument()
-    expect(screen.queryByRole('region', { name: /코스 별/ })).toBeNull()
+    expect(screen.queryByRole('progressbar', { name: /모은 별/ })).toBeNull()
   })
 
-  it('들어가기 전 코스 별은 있는데 구간 요약 조회가 실패하면 「코스 별」 줄만 숨기고 별은 앱 상수', async () => {
+  it('들어가기 전 코스 별은 있는데 구간 요약 조회가 실패하면 「모은 별」 줄만 숨기고 별은 앱 상수', async () => {
     await toEnd({ la_1: completed('la_1', 80), la_2: completed('la_2', 72) }, vi.fn(), 2, undefined, {
       courseStars: { collected: 5, required: 21 },
       reply: fail(404, 'NOT_FOUND', '없음', false),
@@ -525,7 +528,7 @@ describe('뒤 폴링 → 대기 → 결과 목록 → 상세', () => {
     await act(async () => {})
     expect(screen.getByRole('heading', { name: SUMMARY })).toBeInTheDocument()
     expect(screen.getByRole('img', { name: '별 3개 중 3개' })).toBeInTheDocument()
-    expect(screen.queryByRole('region', { name: /코스 별/ })).toBeNull()
+    expect(screen.queryByRole('progressbar', { name: /모은 별/ })).toBeNull()
   })
 
   it.each([

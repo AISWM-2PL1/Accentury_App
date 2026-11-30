@@ -158,9 +158,9 @@ test('지도 [시작]부터 성적표까지 한 바퀴 - 피드백 정오가 아
   // 반올림 규칙은 서버 몫이라 내림·반올림 어느 쪽이든 받는다
   expect([Math.floor((correct * 100) / items), Math.round((correct * 100) / items)]).toContain(percent)
   await expect(page.locator('.score-donut')).toContainText(`${percent}점`)
-  // 이 백엔드는 KAN-359 전이라 완료 응답에 stars가 없다 — 별과 「코스 별」 줄 없이 선다 (4-5)
+  // 이 백엔드는 KAN-359 전이라 완료 응답에 stars가 없다 — 별과 「모은 별」 줄 없이 선다 (4-5)
   await expect(page.getByRole('img', { name: /별 3개 중/ })).toHaveCount(0)
-  await expect(page.getByRole('region', { name: /^코스 별/ })).toHaveCount(0)
+  await expect(page.getByRole('progressbar', { name: /모은 별/ })).toHaveCount(0)
   // 행은 세트 문항 전체, 틀린 행은 펼쳐 「내 답 → 정답」. 순서는 서버 몫이라 정렬해 비교한다
   await expect(page.locator('.word-report__row')).toHaveCount(items)
   const wrongRows = page.locator('.word-report__row--wrong')
@@ -378,7 +378,7 @@ async function finishWithTimeout(page: Page): Promise<void> {
   await expect(page.getByRole('heading', { level: 1, name: '단어 학습 1 결과' })).toBeVisible()
 }
 
-test('시간 초과(KAN-360 목) + 별·코스 별(KAN-359 목) - 「시간 초과 → 정답」 행, 「★ 20 → 22 / 21」, 「2코스가 열렸어요」, [다음 스탬프]는 바로 다음 스탬프', async ({
+test('시간 초과(KAN-360 목) + 별·코스 별(KAN-359 목) - 「시간 초과 → 정답」 행, 코스 별 20 → 22 / 21은 「2코스가 열렸어요」 + 「22개」, [다음 스탬프]는 바로 다음 스탬프', async ({
   page,
 }) => {
   const { answers } = await mockLearning(page, true)
@@ -391,12 +391,16 @@ test('시간 초과(KAN-360 목) + 별·코스 별(KAN-359 목) - 「시간 초�
   await expect(page.getByText('스탬프 완료', { exact: true })).toBeVisible()
   await expect(page.locator('.score-donut')).toContainText('50점')
   await expect(page.getByRole('img', { name: '별 3개 중 2개' })).toBeVisible()
-  const course = page.getByRole('region', { name: '코스 별 20개에서 22개로, 다음 코스까지 필요한 별 21개' })
-  // ★·→는 SVG다(티켓 1-1) — 글자는 숫자만
-  await expect(course.locator('.stamp-reward__count')).toHaveText(/^\s*20\s+22 \/ 21$/)
-  await expect(course.locator('.stamp-reward__count svg')).toHaveCount(2)
-  await expect(course).toContainText('이번 스탬프 +2')
-  await expect(course.getByRole('status')).toHaveText('2코스가 열렸어요')
+  // KAN-368 2단계: 열리면 자물쇠 + 「n코스가 열렸어요」, 「모은 별 22개」, 막대 100% — 전 → 후 값·「이번 스탬프」는 글자로 없다
+  const course = page.locator('.stamp-reward__course')
+  await expect(course.getByRole('heading', { level: 2, name: '2코스가 열렸어요' })).toBeVisible()
+  await expect(course.locator('.stamp-reward__count')).toHaveText('22개')
+  await expect(course.getByRole('progressbar', { name: '다음 코스까지 모은 별' })).toHaveAttribute(
+    'aria-valuetext',
+    '별 22개를 모아 2코스가 열렸어요',
+  )
+  await expect(course).not.toContainText('이번 스탬프')
+  await expect(course).not.toContainText('다음 코스까지 별')
 
   await expect(page.getByText('1 / 2 정답 · 정답률 50%', { exact: true })).toBeVisible()
   const rows = page.locator('.word-report__row')
@@ -423,7 +427,7 @@ test('KAN-359 전(완료 응답 stars 없음, 구간 요약 404) - 별·코스 �
 
   await expect(page.locator('.score-donut')).toContainText('50점')
   await expect(page.getByRole('img', { name: /별 3개 중/ })).toHaveCount(0)
-  await expect(page.getByRole('region', { name: /^코스 별/ })).toHaveCount(0)
+  await expect(page.getByRole('progressbar', { name: /모은 별/ })).toHaveCount(0)
   await expect(page.locator('.word-report__row')).toHaveCount(2)
   await page.getByRole('button', { name: '지도로', exact: true }).click()
   await expectMap(page)
