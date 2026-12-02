@@ -14,6 +14,10 @@
  * 도는 동안 바뀌는 숫자는 눈에만 보이고(`aria-hidden`), 스크린 리더에는 끝 값 한 줄만 둔다 — 매 프레임 바뀌는 글자를
  * 읽히면 소음이다.
  *
+ * `from`(KAN-368 4단계)을 주면 0이 아니라 그 값에서 센다 — 억양 결과 상세·카드 피드백이 지난번 점수에서 이번 점수로 호와 숫자를
+ * 600ms에 옮긴다(올라가거나 내려간다). 같은 점수면 움직일 것이 없다. count-up이 표시 값 0에서 출발하는 동안(목표가 0이 아닐 때만)은
+ * 길이 0인 둥근 끝이 12시 점으로 찍히지 않게 값 호를 `visibility: hidden`으로 둔다. 토큰 읽기는 `motion.ts`가 `StampReward`와 같이 쓴다.
+ *
  * ## 지난번 눈금 (`previous`, KAN-368 3단계 2026-11-30 결정)
  *
  * 지난 기록이 있는 억양 결과 상세·카드 피드백에서만 넘긴다. 지난번 점수 자리(12시부터 시계 방향, previous/100 × 360°)에
@@ -24,6 +28,7 @@
  */
 
 import { useEffect, useState, type CSSProperties } from 'react'
+import { instantReveal, revealMs } from './motion'
 
 export interface ScoreDonutProps {
   score: number
@@ -35,12 +40,12 @@ export interface ScoreDonutProps {
   countUp?: boolean
   /** 지난번 점수 — 있으면 그 자리에 틈과 바깥 눈금을 그린다 (KAN-368 3단계). 0~100으로 가둔다 */
   previous?: number
+  /** count-up 시작 값 — 없으면 0. 결과 상세가 지난번 점수에서 이번 점수로 호를 옮길 때 쓴다 (KAN-368 4단계) */
+  from?: number
 }
 
 const RADIUS = 54
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS
-/** 토큰을 읽지 못할 때(jsdom 등)의 값 — `--duration-reveal`과 같다 */
-const FALLBACK_REVEAL_MS = 600
 /** 지난번 틈·눈금의 반지름 구간 (viewBox 단위) */
 const GAP_RADII = [47, 61] as const
 const TICK_RADII = [60, 68] as const
@@ -51,8 +56,8 @@ function previousDirection(previous: number): { x: number; y: number } {
   return { x: Math.sin(a), y: -Math.cos(a) }
 }
 
-export function ScoreDonut({ score, size, label, countUp = false, previous }: ScoreDonutProps) {
-  const shown = useCountUp(score, countUp)
+export function ScoreDonut({ score, size, label, countUp = false, previous, from = 0 }: ScoreDonutProps) {
+  const shown = useCountUp(score, countUp, from)
   // 서버가 0~100을 보장하지만, 배포 사고로 벗어난 값이 오면 원호가 한 바퀴를 넘어 그려진다. 그림만 가둔다 —
   // 숫자는 받은 그대로 보여야 이상을 알아챌 수 있다.
   const filled = Math.min(Math.max(shown, 0), 100)
@@ -72,8 +77,9 @@ export function ScoreDonut({ score, size, label, countUp = false, previous }: Sc
           r={RADIUS}
           strokeDasharray={CIRCUMFERENCE}
           strokeDashoffset={CIRCUMFERENCE * (1 - filled / 100)}
-          // 숫자가 프레임마다 직접 움직이는 동안은 CSS 전환을 끈다 — 켜 두면 호가 숫자보다 늦게 따라온다
-          style={countUp ? { transition: 'none' } : undefined}
+          // 숫자가 프레임마다 직접 움직이는 동안은 CSS 전환을 끈다 — 켜 두면 호가 숫자보다 늦게 따라온다.
+          // count-up이 0에서 막 출발한 순간은 길이 0인 둥근 끝이 12시에 점으로 찍히므로 숨긴다. 실제 0점·count-up 아님은 그대로다
+          style={countUp ? { transition: 'none', visibility: shown === 0 && score !== 0 ? 'hidden' : undefined } : undefined}
         />
         {previous !== undefined && <PreviousTick previous={previous} />}
       </svg>
@@ -112,9 +118,9 @@ function PreviousTick({ previous }: { previous: number }) {
   )
 }
 
-/** 0에서 target까지 정수로 센다. 꺼져 있거나 동작 줄이기면 처음부터 target이다 */
-function useCountUp(target: number, enabled: boolean): number {
-  const [value, setValue] = useState(() => (enabled && !instantReveal() ? 0 : target))
+/** from(기본 0)에서 target까지 정수로 센다. 꺼져 있거나 동작 줄이기면 처음부터 target이다 */
+function useCountUp(target: number, enabled: boolean, from: number): number {
+  const [value, setValue] = useState(() => (enabled && !instantReveal() ? from : target))
   useEffect(() => {
     if (!enabled || instantReveal()) {
       setValue(target)
@@ -127,27 +133,12 @@ function useCountUp(target: number, enabled: boolean): number {
       const t = Math.min((now - start) / duration, 1)
       // --ease-out(0, 0, 0.2, 1)에 가까운 감속 — 끝으로 갈수록 천천히 멈춘다
       const eased = 1 - (1 - t) ** 3
-      setValue(Math.round(target * eased))
+      setValue(Math.round(from + (target - from) * eased))
       if (t < 1) frame = requestAnimationFrame(tick)
     }
-    setValue(0)
+    setValue(from)
     frame = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(frame)
-  }, [target, enabled])
+  }, [target, enabled, from])
   return value
-}
-
-function reducedMotion(): boolean {
-  return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
-}
-
-/** `--duration-reveal` 토큰(ms). 동작 줄이기에서는 0.01ms로 접힌다 */
-function revealMs(): number {
-  const raw = getComputedStyle(document.documentElement).getPropertyValue('--duration-reveal').trim()
-  const ms = raw.endsWith('ms') ? parseFloat(raw) : raw.endsWith('s') ? parseFloat(raw) * 1000 : NaN
-  return Number.isFinite(ms) ? ms : FALLBACK_REVEAL_MS
-}
-
-function instantReveal(): boolean {
-  return reducedMotion() || revealMs() < 1
 }

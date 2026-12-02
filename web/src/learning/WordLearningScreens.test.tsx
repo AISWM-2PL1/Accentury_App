@@ -651,10 +651,18 @@ describe('WordReportScreen', () => {
   const RESULT_STARS = { ...RESULT, stars: 2 }
   const COURSE: CourseStarsChange = { course: 1, before: 5, after: 7, required: 21, unlocked: null, hasNext: true }
 
+  afterEach(() => vi.useRealTimers())
+
+  /** 움직임(숫자 전 → 후, 1350ms)을 끝까지 돌린 끝 상태로 그린다 (KAN-368 4단계) */
   function renderReport(result: typeof RESULT & { stars?: number }, course: CourseStarsChange | null) {
     const onNextStamp = vi.fn()
     const onToMap = vi.fn()
+    vi.useFakeTimers()
     render(<WordReportScreen set={SET} result={result} course={course} n={2} onNextStamp={onNextStamp} onToMap={onToMap} />)
+    act(() => {
+      vi.advanceTimersByTime(1_350)
+    })
+    vi.useRealTimers()
     return { onNextStamp, onToMap }
   }
 
@@ -721,7 +729,8 @@ describe('WordReportScreen', () => {
     expect(screen.queryByText(/다음 코스까지 별/)).toBeNull()
     const bar = screen.getByRole('progressbar', { name: '다음 코스까지 모은 별' })
     expect(bar).toHaveAttribute('aria-valuenow', '21')
-    expect(bar).toHaveAttribute('aria-valuetext', '별 22개를 모아 2코스가 열렸어요')
+    // 열림 문장은 제목(aria-label)이 읽고 막대는 값만 말한다 — 같은 문장을 두 번 읽지 않게 (KAN-368 4단계)
+    expect(bar).toHaveAttribute('aria-valuetext', '별 22개')
     expect(bar.querySelector<HTMLElement>('.stamp-reward__bar-fill')!.style.width).toBe('100%')
     expect(document.querySelector('.stamp-reward__count')).toHaveTextContent(/^22개$/)
   })
@@ -814,7 +823,8 @@ describe('성적표 「모은 별」 — 라우트가 구간 요약을 다시 �
     )
     await finishSet()
     expect(await screen.findByText('다음 코스까지 별 14개가 남았어요.')).toBeInTheDocument()
-    expect(document.querySelector('.stamp-reward__count')).toHaveTextContent(/^7 \/ 21$/)
+    // 숫자는 1350ms 움직임 뒤 끝 값이다 (KAN-368 4단계)
+    await waitFor(() => expect(document.querySelector('.stamp-reward__count')).toHaveTextContent(/^7 \/ 21$/), { timeout: 2_000 })
     expect(document.querySelector('.stamp-reward__course')).toHaveAttribute('data-before', '5')
     // 완료 요청 다음에 요약을 읽는다 — 끝난 뒤 값이어야 한다
     const paths = calls.map((c) => c.path)

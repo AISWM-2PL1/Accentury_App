@@ -3,17 +3,25 @@
  * 억양 성적표(5단계 5-4)가 같이 쓴다 — 그래서 단어 응답이 아니라 숫자만 받는다.
  *
  * - 점수 원 144(이번 시도 점수) → 별 3칸 30(이번 시도 별)이 최소 220 높이 영역 가운데 → 「모은 별」 줄(최고 기록 기준, KAN-359 구간 요약).
- * - 「모은 별」 줄은 세 경우다(KAN-368 2단계, 2026-11-30 결정). 전 → 후 값과 「이번 스탬프 +n」은 글자로 쓰지 않는다.
+ * - 「모은 별」 줄은 세 경우다(KAN-368 2단계, 2026-11-30 결정). 「이번 스탬프 +n」은 쓰지 않고, 전 → 후는 움직이는 300ms 동안만 보인다(아래).
  *   기본(after < required): 「after / required」 + 막대 + (다음 코스가 있으면) 「다음 코스까지 별 n개가 남았어요.」
  *   이번에 열림(unlocked): 열린 자물쇠 + 「n코스가 열렸어요」 제목 줄 + 「after개」 + 막대 100%
  *   이미 닿아 있음(이미 열린 코스 재도전·마지막 코스): 「after개」 + 막대 100%
- * - 움직임: 점수 원 count-up 600ms → 별이 150ms 간격으로 하나씩(각 300ms). 「모은 별」 줄은 끝 상태로 바로 그린다 — 막대 전 → 후,
- *   숫자 전 → 후, 자물쇠 열림의 새 순서는 KAN-368 4단계. 그때 쓰려고 전 값을 `data-before`로 남긴다. 시간은 전부 토큰(tokens.css).
+ * - 움직임 (KAN-368 4단계, t = 화면이 선 순간부터, 시간은 전부 토큰):
+ *   0~600ms 점수 원 0 → 점수(`countUp`) / 600~1050ms 채운 별이 150ms 간격으로 하나씩 scale 0 → 1(각 150ms, 빈 별은 처음부터)
+ *   / 1050~1350ms 막대 전 → 후(scaleX), 숫자 「전 → 후」, 자물쇠 고리 열림(지도 `travel-shackle-open`), 「n코스가 열렸어요」 왼쪽부터 드러남.
+ *   나타남은 scale·clip-path·visibility로만 만든다(반투명 없음). 동작 줄이기면 처음부터 끝 상태다.
+ * - 숫자(`aria-hidden`) 3단계: 「7 / 21」 → 「7 → 10 / 21」 → 「10 / 21」, 닿았으면 「19개」 → 「19 → 22개」 → 「22개」, 전 = 후면 끝 값만.
+ *   CSS 시점과 같은 토큰으로 JS 타이머 두 개가 바꾼다(`motion.ts`). 값은 막대 `aria-valuenow`가 처음부터 끝 값으로 나른다.
+ * - 「n코스가 열렸어요」 글자는 드러나기 전 `visibility: hidden`이라 접근성 트리에서 빠진다 — 그래서 보이는 글자는 `aria-hidden`,
+ *   제목 이름은 `aria-label`로 처음부터 읽힌다. 막대 `aria-valuetext`는 「별 n개」만 말한다(제목과 같은 문장을 두 번 읽지 않게).
  * - `stars`가 null이면 별 칸을, `course`가 null이면 「모은 별」 줄을 그리지 않는다(서버 필드 전 동작 4-5·5-6).
  */
 
+import { useEffect, useState, type CSSProperties } from 'react'
 import { ScoreDonut, Stars } from '../ui'
-import { LockIcon } from '../ui/icons'
+import { ArrowRightIcon, LockIcon } from '../ui/icons'
+import { durationMs, instantReveal } from '../ui/motion'
 import type { CourseStarsChange } from './travel'
 
 export interface StampRewardProps {
@@ -41,22 +49,62 @@ export function StampReward({ score, stars, course }: StampRewardProps) {
   )
 }
 
+/** 숫자 단계 — 전 값 → 「전 → 후」(막대가 움직이는 300ms) → 끝 값 */
+type CountPhase = 'before' | 'moving' | 'after'
+
+/** 막대·숫자가 움직이기 시작하는 시점 = 점수 원(reveal) + 별 세 칸(fast × 3). CSS의 지연과 같은 식이다 */
+function useCountPhase(changes: boolean): CountPhase {
+  const [phase, setPhase] = useState<CountPhase>(() => (changes && !instantReveal() ? 'before' : 'after'))
+  useEffect(() => {
+    if (!changes || instantReveal()) {
+      setPhase('after')
+      return
+    }
+    const start = durationMs('--duration-reveal') + durationMs('--duration-fast') * 3
+    const moving = setTimeout(() => setPhase('moving'), start)
+    const done = setTimeout(() => setPhase('after'), start + durationMs('--duration-base'))
+    return () => {
+      clearTimeout(moving)
+      clearTimeout(done)
+    }
+  }, [changes])
+  return phase
+}
+
+/** 막대 비율 0~1. 닿았으면 1, 필요 별 0(이미 닿은 셈)도 1 */
+function barRatio(stars: number, required: number): number {
+  return stars >= required ? 1 : Math.max(stars, 0) / required
+}
+
 function CourseStarsLine({ course }: { course: CourseStarsChange }) {
   const { before, after, required, unlocked, hasNext } = course
   const reached = after >= required
-  const percent = reached ? 100 : (Math.max(after, 0) / required) * 100
+  const phase = useCountPhase(before !== after)
+  const ratio = barRatio(after, required)
+  // 막대는 끝 폭으로 그리고 처음에만 전 비율로 줄여 둔다(scaleX). 별이 줄어든 응답은 없다고 보되 1을 넘지 않게 가둔다
+  const fromScale = ratio === 0 ? 1 : Math.min(barRatio(before, required) / ratio, 1)
+  const unit = reached ? '개' : ` / ${required}`
   return (
     <div className="stamp-reward__course" data-before={before}>
       {unlocked !== null && (
-        <h2 className="stamp-reward__unlock">
+        <h2 className="stamp-reward__unlock" aria-label={`${unlocked}코스가 열렸어요`}>
           <LockIcon size={24} />
-          {unlocked}코스가 열렸어요
+          <span className="stamp-reward__unlock-text" aria-hidden="true">
+            {unlocked}코스가 열렸어요
+          </span>
         </h2>
       )}
       <div className="stamp-reward__course-head">
         <span>모은 별</span>
         <span className="stamp-reward__count" aria-hidden="true">
-          {reached ? `${after}개` : `${after} / ${required}`}
+          {phase === 'after' ? after : before}
+          {phase === 'moving' && (
+            <>
+              <ArrowRightIcon size={16} />
+              {after}
+            </>
+          )}
+          {unit}
         </span>
       </div>
       <div
@@ -66,11 +114,12 @@ function CourseStarsLine({ course }: { course: CourseStarsChange }) {
         aria-valuemin={0}
         aria-valuemax={required}
         aria-valuenow={Math.min(after, required)}
-        aria-valuetext={
-          unlocked !== null ? `별 ${after}개를 모아 ${unlocked}코스가 열렸어요` : reached ? `별 ${after}개` : undefined
-        }
+        aria-valuetext={reached ? `별 ${after}개` : undefined}
       >
-        <span className="stamp-reward__bar-fill" style={{ width: `${percent}%` }} />
+        <span
+          className="stamp-reward__bar-fill"
+          style={{ width: `${ratio * 100}%`, '--bar-from': fromScale } as CSSProperties}
+        />
       </div>
       {!reached && hasNext && <p className="stamp-reward__note">다음 코스까지 별 {required - after}개가 남았어요.</p>}
     </div>

@@ -529,6 +529,10 @@ export function IntonationFeedbackScreen({
           score={score}
           size={previousScore === null ? RING_FIRST : RING_HISTORY}
           previous={previousScore ?? undefined}
+          // 지난 기록이 있으면 호와 숫자가 지난번 점수에서 이번 점수로 600ms에 옮겨진다(틈·눈금은 처음부터 지난번 자리),
+          // 첫 기록이면 0에서 센다 (KAN-368 4단계)
+          countUp
+          from={previousScore ?? undefined}
         />
         {previousScore === null ? (
           <p className="intonation-score__first" aria-hidden="true">
@@ -537,7 +541,7 @@ export function IntonationFeedbackScreen({
         ) : (
           // 「지난번 n점」은 고리 밖 라벨이 아니라 증감 문장 아래 고정 한 줄이다 — 시안 식(고리 눈금 옆)은 지난번 55~75점에서만
           // 눈금에 붙고 40점은 104px 떨어지고 80점은 고리와 겹쳤다 (KAN-368 3단계, 2026-12-02 결정). 앞 세로선이 고리 눈금과 같은 표시다
-          <div aria-hidden="true">
+          <div className="intonation-score__change" aria-hidden="true">
             <p className="intonation-score__delta">
               {lines.map((line, i) => (
                 <Fragment key={i}>

@@ -391,14 +391,12 @@ test('시간 초과(KAN-360 목) + 별·코스 별(KAN-359 목) - 「시간 초�
   await expect(page.getByText('스탬프 완료', { exact: true })).toBeVisible()
   await expect(page.locator('.score-donut')).toContainText('50점')
   await expect(page.getByRole('img', { name: '별 3개 중 2개' })).toBeVisible()
-  // KAN-368 2단계: 열리면 자물쇠 + 「n코스가 열렸어요」, 「모은 별 22개」, 막대 100% — 전 → 후 값·「이번 스탬프」는 글자로 없다
+  // KAN-368 2단계: 열리면 자물쇠 + 「n코스가 열렸어요」, 「모은 별 22개」, 막대 100% — 「이번 스탬프」는 글자로 없다.
+  // 4단계: 숫자는 「20개」 → 「20 → 22개」 → 「22개」로 움직인 뒤 끝 값(toHaveText가 기다린다), 열림 문장은 제목이 읽고 막대는 값만 말한다
   const course = page.locator('.stamp-reward__course')
   await expect(course.getByRole('heading', { level: 2, name: '2코스가 열렸어요' })).toBeVisible()
   await expect(course.locator('.stamp-reward__count')).toHaveText('22개')
-  await expect(course.getByRole('progressbar', { name: '다음 코스까지 모은 별' })).toHaveAttribute(
-    'aria-valuetext',
-    '별 22개를 모아 2코스가 열렸어요',
-  )
+  await expect(course.getByRole('progressbar', { name: '다음 코스까지 모은 별' })).toHaveAttribute('aria-valuetext', '별 22개')
   await expect(course).not.toContainText('이번 스탬프')
   await expect(course).not.toContainText('다음 코스까지 별')
 

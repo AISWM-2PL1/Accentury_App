@@ -89,4 +89,63 @@ describe('ScoreDonut', () => {
     expect(Number(tick.getAttribute('y1'))).toBeCloseTo(60 + 60, 5)
     expect(Number(tick.getAttribute('y2'))).toBeCloseTo(60 + 68, 5)
   })
+
+  describe('from — 지난번 점수에서 센다 (KAN-368 4단계)', () => {
+    function score(container: HTMLElement): string {
+      return container.querySelector('.score-donut__score')!.textContent!
+    }
+
+    it.each([
+      ['올라가는', 64, 78],
+      ['내려가는', 80, 64],
+    ])('%s 경우: from에서 시작해 600ms 뒤 끝 값', (_, from, target) => {
+      mockReducedMotion(false)
+      vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance'] })
+      const { container } = render(<ScoreDonut score={target} countUp from={from} />)
+      expect(score(container)).toBe(`${from}점`)
+      expect(dashOffset(container)).toBeCloseTo(2 * Math.PI * 54 * (1 - from / 100), 3)
+      act(() => {
+        vi.advanceTimersByTime(300)
+      })
+      const mid = Number(score(container).replace('점', ''))
+      expect(mid).toBeGreaterThan(Math.min(from, target))
+      expect(mid).toBeLessThan(Math.max(from, target))
+      act(() => {
+        vi.advanceTimersByTime(400)
+      })
+      expect(score(container)).toBe(`${target}점`)
+      expect(dashOffset(container)).toBeCloseTo(2 * Math.PI * 54 * (1 - target / 100), 3)
+    })
+
+    it('동작 줄이기면 from이 있어도 끝 값을 바로 그린다', () => {
+      mockReducedMotion(true)
+      const { container } = render(<ScoreDonut score={78} countUp from={64} />)
+      expect(score(container)).toBe('78점')
+    })
+  })
+
+  describe('count-up 시작 순간의 12시 점 숨김 (KAN-368 4단계)', () => {
+    const valueArc = (container: HTMLElement) => container.querySelector<SVGElement>('.score-donut__value')!
+
+    it('count-up 중 표시 값이 0이고 목표가 0이 아니면 값 호를 숨기고, 움직이기 시작하면 보인다', () => {
+      mockReducedMotion(false)
+      vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance'] })
+      const { container } = render(<ScoreDonut score={80} countUp />)
+      expect(valueArc(container).style.visibility).toBe('hidden')
+      act(() => {
+        vi.advanceTimersByTime(700)
+      })
+      expect(valueArc(container).style.visibility).toBe('')
+    })
+
+    it('실제 0점(count-up)과 count-up 아님은 그대로 — 숨기지 않는다', () => {
+      mockReducedMotion(false)
+      vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance'] })
+      const zero = render(<ScoreDonut score={0} countUp />)
+      expect(valueArc(zero.container).style.visibility).toBe('')
+      zero.unmount()
+      const still = render(<ScoreDonut score={0} />)
+      expect(valueArc(still.container)).not.toHaveAttribute('style')
+    })
+  })
 })
