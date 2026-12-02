@@ -425,7 +425,7 @@ describe('뒤 폴링 → 대기 → 결과 목록 → 상세', () => {
     expect(line(2)).toHaveAccessibleName('2번째 대사, 밥 뭇나, 60점, 상세 보기')
   })
 
-  it('성적표 행 → 결과 상세 (s-08): 위 「← 결과 목록으로」·카드 한 장·주 버튼 [다시 말해 보기], ✕ 없음 → 성적표로', async () => {
+  it('성적표 행 → 결과 상세 (s-08): 위 「← 결과 목록으로」·점수 줄·주 버튼 [다시 말해 보기], ✕ 없음 → 성적표로', async () => {
     await toEnd({ la_1: completed('la_1', 80), la_2: completed('la_2', 62) })
     fireEvent.click(line(2))
     expect(screen.getByText('억양 학습 2 · 2번째 대사')).toBeInTheDocument()
@@ -438,7 +438,7 @@ describe('뒤 폴링 → 대기 → 결과 목록 → 상세', () => {
     expect(screen.getByRole('heading', { name: SUMMARY })).toBeInTheDocument()
   })
 
-  it('상세 [다시 말해 보기] → 같은 카드 녹음(복귀 모드) → 그 카드 1건 대기 → 카드 피드백(s-19)에 ▲·지난번 점수 → 성적표 점수 갱신', async () => {
+  it('상세 [다시 말해 보기] → 같은 카드 녹음(복귀 모드) → 그 카드 1건 대기 → 카드 피드백(s-19)에 증감 문장·지난번 눈금 → 성적표 점수 갱신', async () => {
     const { start } = await toEnd({
       la_1: completed('la_1', 80),
       la_2: completed('la_2', 62),
@@ -462,8 +462,8 @@ describe('뒤 폴링 → 대기 → 결과 목록 → 상세', () => {
     expect(buttonNames()).toEqual(['다시 말해 보기', '결과 목록으로', '닫기'])
     expect(screen.getByRole('button', { name: '다시 말해 보기' })).toHaveClass('btn--primary')
     expect(screen.getByRole('button', { name: '결과 목록으로' })).toHaveClass('btn--text')
-    expect(screen.getByText('▲24')).toBeInTheDocument()
-    expect(screen.getByText('지난번 62점')).toBeInTheDocument()
+    expect(document.querySelector('.intonation-score__delta')).toHaveTextContent('지난번보다24점 올랐어요')
+    expect(screen.getByText('지난번 62')).toBeInTheDocument()
     expect(screen.getByRole('group', { name: '억양 점수 86점, 지난번 62점보다 24점 상승' })).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: '결과 목록으로' }))
@@ -862,40 +862,77 @@ describe('카드 피드백 (s-19)·결과 상세 (s-08)', () => {
     )
   const item = (word: string, raise: string | null, lower: string | null, split = false) => ({ word, raise, lower, split })
 
-  it('카드 한 장에 문맥 줄 → 표준어 → 음절 표시 대사 → 점수 원·증감·지난번 점수, 그 아래 곡선 → 코멘트', () => {
-    renderFeedback(0, [item('안녕하능교', '능', null)], 73, 64)
-    const card = screen.getByRole('region', { name: '대사와 억양 학습 결과' })
+  /** 접힘을 연다 — jsdom은 summary 클릭으로 details를 열지 않아 open을 바꾸고 toggle을 직접 보낸다 */
+  const openDetails = (summaryText: string) => {
+    const details = screen.getByText(summaryText).closest('details')!
+    act(() => {
+      details.open = true
+      details.dispatchEvent(new Event('toggle'))
+    })
+  }
+  const ring = () => document.querySelector('.score-donut') as HTMLElement
+  const deltaLines = () => document.querySelector('.intonation-score__delta')!.innerHTML.split('<br>')
+
+  it('카드 없이 문맥 줄 → 점수 줄 → 표준어 → 음절 표시 대사 → 「이번에 고쳐 볼 곳」 → 접힘 「조언 n개 더 보기」 → 접힘 「경남 화자 억양 보기」 (KAN-368 3단계)', () => {
+    renderFeedback(0, [item('안녕하능교', '능', null), item('안녕하능교', null, '교')], 73, 64)
+    expect(document.querySelector('.intonation-result-card')).toBeNull()
     const order = [
       screen.getByText('억양 학습 2 · 1번째 대사'),
+      screen.getByRole('group', { name: '억양 점수 73점, 지난번 64점보다 9점 상승' }),
       screen.getByText('안녕하세요'),
       screen.getByRole('img', { name: '능, 더 높이기, 1번' }),
-      screen.getByRole('group', { name: '억양 점수 73점, 지난번 64점보다 9점 상승' }),
-      screen.getByRole('img', { name: '가이드 억양 곡선' }),
-      screen.getByRole('list', { name: '어절별 교정 코멘트' }),
+      screen.getByText('이번에 고쳐 볼 곳'),
+      screen.getByText('조언 1개 더 보기'),
+      screen.getByText('경남 화자 억양 보기'),
     ]
-    for (const el of order.slice(0, 4)) expect(card).toContainElement(el)
-    expect(card).toHaveTextContent('▲9')
-    expect(card).toHaveTextContent('지난번 64점')
-    expect(card.querySelector('.score-donut')).toHaveTextContent('73점')
-    expect(screen.getByText('경남 화자 억양')).toBeInTheDocument()
     for (let i = 1; i < order.length; i++) {
       expect(order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     }
+    expect(ring()).toHaveTextContent('73점')
+    // 가이드 곡선은 접힘 안, 레인 라벨 없이
+    expect(screen.getByRole('img', { name: '가이드 억양 곡선' }).closest('details')).toContainElement(screen.getByText('경남 화자의 평균 억양이에요.'))
+    expect(document.querySelector('.curve-lane__label')).toBeNull()
   })
 
-  it('첫 시도(previousScore null)면 증감 자리에 「첫 기록」, 지난번 점수 줄은 없다', () => {
+  it('첫 시도(previousScore null)면 점수 원 96 + 작은 「첫 기록」, 눈금·「지난번」 문구는 없다', () => {
     renderFeedback(1, [], 80, null)
-    expect(screen.getByText('첫 기록')).toBeInTheDocument()
+    expect(ring().style.getPropertyValue('--score-donut-size')).toBe('96px')
+    expect(screen.getByText('첫 기록')).toHaveClass('intonation-score__first')
     expect(screen.queryByText(/지난번/)).toBeNull()
+    expect(document.querySelector('.score-donut__previous-tick')).toBeNull()
     expect(screen.getByRole('group', { name: '억양 점수 80점, 첫 기록' })).toBeInTheDocument()
   })
 
-  it('내려간 점수는 ▼', () => {
-    renderFeedback(1, [], 67, 70)
-    expect(screen.getByText('▼3')).toBeInTheDocument()
+  it('오르면 「지난번보다」 / 「n점 올랐어요」 두 줄 + 점수 원 144·눈금·「지난번 n」 라벨, 「▲」 기호와 「지난번 n점」 줄은 없다', () => {
+    renderFeedback(1, [], 78, 64)
+    expect(deltaLines()).toEqual(['지난번보다', '14점 올랐어요'])
+    expect(ring().style.getPropertyValue('--score-donut-size')).toBe('144px')
+    expect(document.querySelector('.score-donut__previous-tick')).not.toBeNull()
+    const label = screen.getByText('지난번 64')
+    expect(label).toHaveAttribute('aria-hidden', 'true')
+    expect(document.querySelector('.intonation-score__delta')).toHaveAttribute('aria-hidden', 'true')
+    expect(screen.queryByText(/▲/)).toBeNull()
+    expect(screen.queryByText('지난번 64점')).toBeNull()
   })
 
-  it('올릴 음절 = 실선 밑줄 + ↑ + 번호, 내릴 음절 = 점선 밑줄 + ↓ + 번호, 번호는 코멘트 번호와 같고 대사는 문장 그대로 남는다', () => {
+  it('내려가면 「n점 내려갔어요」, 같으면 「지난번과 같아요」 한 줄 — 스크린 리더 이름은 하락·같음', () => {
+    const { unmount } = renderFeedback(1, [], 64, 80)
+    expect(deltaLines()).toEqual(['지난번보다', '16점 내려갔어요'])
+    expect(screen.getByRole('group', { name: '억양 점수 64점, 지난번 80점보다 16점 하락' })).toBeInTheDocument()
+    unmount()
+    renderFeedback(1, [], 64, 64)
+    expect(deltaLines()).toEqual(['지난번과 같아요'])
+    expect(screen.getByRole('group', { name: '억양 점수 64점, 지난번 64점과 같음' })).toBeInTheDocument()
+  })
+
+  it('성적표에서 연 상세(afterRecording false)라도 지난 기록이 있으면 144·눈금·문장', () => {
+    renderFeedback(1, [], 78, 64, false)
+    expect(ring().style.getPropertyValue('--score-donut-size')).toBe('144px')
+    expect(screen.getByText('지난번 64')).toBeInTheDocument()
+    expect(deltaLines()).toEqual(['지난번보다', '14점 올랐어요'])
+  })
+
+  it('올릴 음절 = 실선 밑줄 + ↑ + 번호, 내릴 음절 = 점선 밑줄 + ↓ + 번호, 표시 든 어절은 한 덩어리, 대사는 문장 그대로 남는다', () => {
     renderFeedback(1, [item('밥', null, '밥'), item('뭇나', '뭇', '나')])
     const lower1 = screen.getByRole('img', { name: '밥, 낮추기, 1번' })
     const raise2 = screen.getByRole('img', { name: '뭇, 더 높이기, 2번' })
@@ -910,25 +947,59 @@ describe('카드 피드백 (s-19)·결과 상세 (s-08)', () => {
     const arrow = (mark: HTMLElement) => sign(mark).querySelector('svg path')!.getAttribute('d')
     expect(arrow(raise2)).not.toBe(arrow(lower2))
     expect(arrow(lower1)).toBe(arrow(lower2))
+    // 「뭇나」의 두 표시는 같은 어절 덩어리(nowrap) 안
+    expect(raise2.closest('.intonation-word')).toBe(lower2.closest('.intonation-word'))
+    expect(raise2.closest('.intonation-word')).not.toBe(lower1.closest('.intonation-word'))
     // 기호·번호를 빼면 대사 원문 그대로
     const line = raise2.closest('h1')!.cloneNode(true) as HTMLElement
     line.querySelectorAll('[aria-hidden="true"]').forEach((n) => n.remove())
     expect(line.textContent).toBe('밥 뭇나')
-    // 코멘트 2번이 뭇나 — 대사 위 번호와 같다
-    expect(screen.getAllByRole('listitem')[1]).toHaveTextContent('뭇나: 「뭇」 음절을 더 높이고 「나」 음절은 낮춰 보세요')
   })
 
-  it('코멘트는 번호 목록 — split 항목은 화자마다 다르다는 문장', () => {
-    renderFeedback(1, [item('밥', '밥', null), item('뭇나', null, null, true)])
-    const items = screen.getAllByRole('listitem').map((li) => li.textContent)
-    expect(items).toEqual(['밥: 「밥」 음절을 더 높여 보세요', '뭇나: 경남 화자마다 높이는 음절이 달라요. 편하게 말해도 괜찮아요'])
-    expect(screen.getByRole('list').tagName).toBe('OL')
+  it('번호는 pitchFeedback 순서 그대로 — 상자 ①, 접힘 ②~, 대사 위 위첨자와 같고 표시를 못 찾은 항목이 섞여도 index 기준', () => {
+    // 2번 항목 「없는말」은 대사에 없어 위첨자가 없다 — 그래도 3번은 3이다
+    renderFeedback(1, [item('밥', '밥', null), item('없는말', '없', null), item('뭇나', null, '나')])
+    expect(document.querySelector('.intonation-focus .intonation-advice')).toHaveAttribute('data-no', '1')
+    expect(screen.getByText('조언 2개 더 보기')).toBeInTheDocument()
+    openDetails('조언 2개 더 보기')
+    expect(screen.getByText('나머지 조언 접기')).toBeInTheDocument()
+    const list = screen.getByRole('list', { name: '어절별 교정 코멘트' })
+    expect(list.tagName).toBe('OL')
+    expect(list).toHaveAttribute('start', '2')
+    const items = screen.getAllByRole('listitem')
+    expect(items.map((li) => li.getAttribute('data-no'))).toEqual(['2', '3'])
+    expect(items.map((li) => li.textContent)).toEqual(['없는말: 「없」 음절을 더 높여 보세요', '뭇나: 「나」 음절을 낮춰 보세요'])
+    expect(screen.getByRole('img', { name: '밥, 더 높이기, 1번' })).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: '나, 낮추기, 3번' })).toBeInTheDocument()
   })
 
-  it('pitchFeedback이 비면 「높낮이 순서가 경남 화자와 같아요」', () => {
-    renderFeedback(1, [], 80, null)
-    expect(screen.getByText('높낮이 순서가 경남 화자와 같아요')).toBeInTheDocument()
+  it('「이번에 고쳐 볼 곳」은 어절 이름 없는 조언, 첫 항목이 split이면 어절 이름을 붙인다', () => {
+    const { unmount } = renderFeedback(1, [item('밥', '밥', null), item('뭇나', null, null, true)])
+    expect(document.querySelector('.intonation-focus .intonation-advice')).toHaveTextContent(/^「밥」 음절을 더 높여 보세요$/)
+    unmount()
+    renderFeedback(1, [item('뭇나', null, null, true), item('밥', '밥', null)])
+    expect(document.querySelector('.intonation-focus .intonation-advice')).toHaveTextContent(
+      /^뭇나: 경남 화자마다 높이는 음절이 달라요. 편하게 말해도 괜찮아요$/,
+    )
+  })
+
+  it('조언이 1개뿐이면 조언 접힘이 없고 가이드 접힘만', () => {
+    renderFeedback(1, [item('뭇나', '뭇', null)])
+    expect(screen.queryByText(/더 보기$/)).toBeNull()
     expect(screen.queryByRole('list')).toBeNull()
+    expect(document.querySelectorAll('details')).toHaveLength(1)
+  })
+
+  it('pitchFeedback이 비면 상자에 「높낮이 순서가 경남 화자와 같아요」만(제목·번호 없음), 접힘은 가이드뿐', () => {
+    renderFeedback(1, [], 80, null)
+    const advice = screen.getByText('높낮이 순서가 경남 화자와 같아요')
+    expect(advice.closest('.intonation-focus')).not.toBeNull()
+    expect(advice).not.toHaveAttribute('data-no')
+    expect(screen.queryByText('이번에 고쳐 볼 곳')).toBeNull()
+    expect(screen.queryByRole('list')).toBeNull()
+    expect(Array.from(document.querySelectorAll('summary')).map((s) => s.textContent)).toEqual(['경남 화자 억양 보기＋'])
+    openDetails('경남 화자 억양 보기')
+    expect(document.querySelector('.intonation-feedback')).toHaveClass('intonation-feedback--open')
   })
 
   it('카드 피드백: 주 버튼 [다시 말해 보기](마이크 아이콘), 글자 버튼 「결과 목록으로」가 아래', () => {

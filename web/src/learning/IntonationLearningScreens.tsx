@@ -10,7 +10,7 @@ import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { canStartIntonationRecording } from '../bridge/bridge'
 import { guideCurveDisplayPoints } from '../recording/guideCurve'
 import { CurveLane } from '../recording/CurveLane'
-import { Button, CloseButton, ProgressIndicator, ScoreDonut, StatusBlock } from '../ui'
+import { Button, CloseButton, previousLabelTop, ProgressIndicator, ScoreDonut, StatusBlock } from '../ui'
 import {
   ArrowDownIcon,
   ArrowLeftIcon,
@@ -36,8 +36,9 @@ import { recordCard, useIntonationLearning, type CardResult, type IntonationLear
 import { SLOW_NOTICE_MS, WAITING_STAGES, waitingStage } from './intonationWaiting'
 import {
   deltaDescription,
+  deltaSentence,
+  feedbackAdvice,
   feedbackComment,
-  formatDelta,
   PENDING_BOX,
   PENDING_NOTE_SCORED,
   PENDING_NOTE_TOTAL,
@@ -393,42 +394,87 @@ export function IntonationRetryScreen({
 }
 
 // ── 카드 피드백 (s-19)·결과 상세 (s-08-intonation-detail) ─────────────────────
-// 카드 한 장(「억양 학습 n · m번째 대사」·표준어·음절 표시 사투리·점수 원 + 증감) → 곡선 카드 → 번호 코멘트 → 주 버튼 [다시 말해 보기].
+// 카드 없이 화면 바탕에 위→아래: 문맥 줄 → 점수 줄(점수 원 + 증감 문장) → 표준어·음절 표시 사투리 → 「이번에 고쳐 볼 곳」(첫 조언) →
+// 접힘 「조언 n개 더 보기」 → 접힘 「경남 화자 억양 보기」 → 주 버튼 [다시 말해 보기] (KAN-368 3단계, 2026-11-30 결정 「A안 결과 먼저」).
 // 곡선 위엔 음절을 찍지 않는다 — 가이드 프레임과 음절의 시간 대응을 서버가 주지 않는다(2026-10-12 결정)
 
-/** 대사에서 강조할 글자를 감싼다. 색 없이도 읽히게 밑줄 모양(올리기 실선·낮추기 점선)·↑↓·코멘트 번호를 같이 단다(NFR-US-03) */
+/**
+ * 대사에서 강조할 글자를 감싼다. 색 없이도 읽히게 밑줄 모양(올리기 실선·낮추기 점선)·↑↓·코멘트 번호를 같이 단다(NFR-US-03).
+ * 표시가 든 어절(공백으로 나눈 덩어리)은 통째로 줄바꿈하지 않는다 — 표시가 줄 끝에서 글자와 갈라지지 않게 (KAN-368 3단계)
+ */
 function MarkedLine({ text, marks }: { text: string; marks: SyllableMark[] }) {
-  const nodes: ReactNode[] = []
-  let from = 0
   // 한 어절 안에서 lower가 raise보다 앞 글자일 수 있어 위치순으로 다시 세운다
-  for (const m of [...marks].sort((a, b) => a.index - b.index)) {
-    const syllable = text[m.index]
-    nodes.push(text.slice(from, m.index))
-    nodes.push(
-      // span엔 접근성 이름을 못 달아 role="img"로 세운다 — 글자·기호·번호를 한 번에 「뭇, 더 높이기, 1번」으로 읽힌다
-      <span
-        key={m.index}
-        role="img"
-        className={`intonation-mark intonation-mark--${m.mark}`}
-        aria-label={`${syllable}, ${m.mark === 'raise' ? '더 높이기' : '낮추기'}, ${m.commentNo}번`}
-      >
-        <span className="intonation-mark__syllable">{syllable}</span>
-        <span aria-hidden="true" className="intonation-mark__sign">
-          {m.mark === 'raise' ? <ArrowUpIcon size={16} /> : <ArrowDownIcon size={16} />}
-          <sup>{m.commentNo}</sup>
-        </span>
-      </span>,
-    )
-    from = m.index + 1
+  const sorted = [...marks].sort((a, b) => a.index - b.index)
+  const nodes: ReactNode[] = []
+  let start = 0
+  for (const part of text.split(/(\s+)/)) {
+    const end = start + part.length
+    const inWord = sorted.filter((m) => m.index >= start && m.index < end)
+    if (inWord.length === 0) {
+      nodes.push(part)
+    } else {
+      const inner: ReactNode[] = []
+      let from = start
+      for (const m of inWord) {
+        const syllable = text[m.index]
+        inner.push(text.slice(from, m.index))
+        inner.push(
+          // span엔 접근성 이름을 못 달아 role="img"로 세운다 — 글자·기호·번호를 한 번에 「뭇, 더 높이기, 1번」으로 읽힌다
+          <span
+            key={m.index}
+            role="img"
+            className={`intonation-mark intonation-mark--${m.mark}`}
+            aria-label={`${syllable}, ${m.mark === 'raise' ? '더 높이기' : '낮추기'}, ${m.commentNo}번`}
+          >
+            <span className="intonation-mark__syllable">{syllable}</span>
+            <span aria-hidden="true" className="intonation-mark__sign">
+              {m.mark === 'raise' ? <ArrowUpIcon size={14} /> : <ArrowDownIcon size={14} />}
+              <sup>{m.commentNo}</sup>
+            </span>
+          </span>,
+        )
+        from = m.index + 1
+      }
+      inner.push(text.slice(from, end))
+      nodes.push(
+        <span key={start} className="intonation-word">
+          {inner}
+        </span>,
+      )
+    }
+    start = end
   }
-  nodes.push(text.slice(from))
   return <>{nodes}</>
 }
 
-/** 증감 「▲9」「▼3」, 첫 시도면 「첫 기록」 — 보이는 글자다. 스크린 리더 문장은 부르는 쪽이 [deltaDescription]으로 단다 */
-function deltaText(score: number, previousScore: number | null): string {
-  return previousScore === null ? '첫 기록' : formatDelta(score - previousScore)
+/** 「이번에 고쳐 볼 곳」 문장 — 대사 위 표시가 없는 항목(split, 또는 raise·lower 둘 다 null)이면 어떤 어절인지 이름을 붙인다 */
+function focusAdvice(item: PitchFeedbackItem): string {
+  return item.split || (item.raise === null && item.lower === null) ? feedbackComment(item) : feedbackAdvice(item)
 }
+
+/** 남은 스크롤 4px 이상이면 「아래로 내려 더 볼 수 있어요」. 스크롤은 문서 전체다(`.item-screen`은 min-height라 문서가 늘어난다) */
+function useMoreBelow(deps: unknown[]): boolean {
+  const [more, setMore] = useState(false)
+  useEffect(() => {
+    const measure = () => {
+      const root = document.documentElement
+      setMore(root.scrollHeight - window.innerHeight - window.scrollY >= 4)
+    }
+    measure()
+    window.addEventListener('scroll', measure, { passive: true })
+    window.addEventListener('resize', measure)
+    return () => {
+      window.removeEventListener('scroll', measure)
+      window.removeEventListener('resize', measure)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 접힘을 여닫을 때마다 다시 잰다
+  }, deps)
+  return more
+}
+
+/** 점수 원 지름 — 지난 기록이 있으면 144(틈·「지난번 n」 라벨), 첫 기록이면 96. `afterRecording`이 아니라 지난 기록 유무로 가른다 */
+const RING_HISTORY = 144
+const RING_FIRST = 96
 
 export function IntonationFeedbackScreen({
   course,
@@ -455,10 +501,15 @@ export function IntonationFeedbackScreen({
     () => (card !== undefined && card.guideF0.unit === 'semitone' ? guideCurveDisplayPoints(card.guideF0.values) : []),
     [card],
   )
+  const [adviceOpen, setAdviceOpen] = useState(false)
+  const [guideOpen, setGuideOpen] = useState(false)
+  const moreBelow = useMoreBelow([adviceOpen, guideOpen])
   if (card === undefined) return null // 훅이 있는 카드로만 'detail'을 세운다
 
+  const lines = deltaSentence(score, previousScore)
+
   return (
-    <main className="item-screen intonation-feedback">
+    <main className={`item-screen intonation-feedback${adviceOpen || guideOpen ? ' intonation-feedback--open' : ''}`}>
       {!afterRecording && (
         <Button variant="text" className="intonation-feedback__back" onClick={onBackToSummary}>
           <ArrowLeftIcon />
@@ -466,47 +517,100 @@ export function IntonationFeedbackScreen({
         </Button>
       )}
 
-      <section className="intonation-result-card" aria-label="대사와 억양 학습 결과">
-        <p className="intonation-result-card__context">
-          {stampName('intonation', n)} · {index + 1}번째 대사
-        </p>
-        {card.standard !== null && <p className="intonation-result-card__standard">{card.standard}</p>}
-        <h1 className="intonation-result-card__dialect">
-          <MarkedLine text={card.dialect} marks={syllableMarks(card.dialect, feedback)} />
-        </h1>
-        <div
-          className="intonation-result-card__score"
-          role="group"
-          aria-label={`억양 점수 ${score}점, ${deltaDescription(score, previousScore)}`}
-        >
-          <ScoreDonut score={score} size={88} />
-          <div aria-hidden="true">
-            <p className="intonation-result-card__delta">{deltaText(score, previousScore)}</p>
-            {previousScore !== null && <p className="intonation-result-card__previous">지난번 {previousScore}점</p>}
+      <p className="intonation-feedback__context">
+        {stampName('intonation', n)} · {index + 1}번째 대사
+      </p>
+      <div
+        className={`intonation-score${previousScore === null ? '' : ' intonation-score--history'}`}
+        role="group"
+        aria-label={`억양 점수 ${score}점, ${deltaDescription(score, previousScore)}`}
+      >
+        {previousScore === null ? (
+          <ScoreDonut score={score} size={RING_FIRST} />
+        ) : (
+          // 시안 `.ring-history`: 너비 180 영역 오른쪽에 원, 「지난번 n」은 왼쪽 끝 — 높이는 [previousLabelTop]
+          <div className="intonation-score__ring">
+            <ScoreDonut score={score} size={RING_HISTORY} previous={previousScore} />
+            <span
+              className="intonation-score__previous"
+              aria-hidden="true"
+              style={{ top: previousLabelTop(previousScore, RING_HISTORY) }}
+            >
+              지난번 {previousScore}
+            </span>
           </div>
-        </div>
+        )}
+        <p className={previousScore === null ? 'intonation-score__first' : 'intonation-score__delta'} aria-hidden="true">
+          {lines.map((line, i) => (
+            <Fragment key={i}>
+              {i > 0 && <br />}
+              {line}
+            </Fragment>
+          ))}
+        </p>
+      </div>
+
+      {card.standard !== null && <p className="intonation-feedback__standard">{card.standard}</p>}
+      <h1 className="intonation-feedback__dialect">
+        <MarkedLine text={card.dialect} marks={syllableMarks(card.dialect, feedback)} />
+      </h1>
+
+      <section className="intonation-focus" aria-label="이번에 고쳐 볼 곳">
+        {feedback.length > 0 ? (
+          <>
+            <h2 className="intonation-focus__title">이번에 고쳐 볼 곳</h2>
+            {/* 원 번호는 data-no를 CSS가 그린다 — 글자(textContent)에 섞이지 않고, 대사 위 위첨자 번호(pitchFeedback index + 1)와 같다 */}
+            <p className="intonation-advice" data-no={1}>
+              {focusAdvice(feedback[0])}
+            </p>
+          </>
+        ) : (
+          <p className="intonation-advice">높낮이 순서가 경남 화자와 같아요</p>
+        )}
       </section>
 
-      {guidePoints.length > 0 && (
-        <div className="curve-card">
-          <CurveLane label="경남 화자 억양" ariaLabel="가이드 억양 곡선" segments={[guidePoints]} variant="guide" />
-        </div>
+      {feedback.length > 1 && (
+        <details className="intonation-disclosure" onToggle={(e) => setAdviceOpen(e.currentTarget.open)}>
+          <summary>
+            <span>{adviceOpen ? '나머지 조언 접기' : `조언 ${feedback.length - 1}개 더 보기`}</span>
+            <span className="intonation-disclosure__sign" aria-hidden="true">
+              {adviceOpen ? '−' : '＋'}
+            </span>
+          </summary>
+          <ol className="intonation-comments" aria-label="어절별 교정 코멘트" start={2}>
+            {feedback.slice(1).map((item, i) => (
+              <li key={i} data-no={i + 2}>
+                {feedbackComment(item)}
+              </li>
+            ))}
+          </ol>
+        </details>
       )}
 
-      {feedback.length > 0 ? (
-        // 번호는 pitchFeedback 순서 — 대사 위 위첨자 번호와 같다. 원 번호는 CSS 카운터라 글자에는 섞이지 않는다
-        <ol className="intonation-comments" aria-label="어절별 교정 코멘트">
-          {feedback.map((item, i) => (
-            <li key={i}>{feedbackComment(item)}</li>
-          ))}
-        </ol>
-      ) : (
-        <p className="type-body">높낮이 순서가 경남 화자와 같아요</p>
+      {guidePoints.length > 0 && (
+        <details className="intonation-disclosure" onToggle={(e) => setGuideOpen(e.currentTarget.open)}>
+          <summary>
+            <span>경남 화자 억양 보기</span>
+            <span className="intonation-disclosure__sign" aria-hidden="true">
+              {guideOpen ? '−' : '＋'}
+            </span>
+          </summary>
+          <figure className="intonation-guide">
+            <CurveLane ariaLabel="가이드 억양 곡선" segments={[guidePoints]} variant="guide" />
+            <figcaption>경남 화자의 평균 억양이에요.</figcaption>
+          </figure>
+        </details>
       )}
 
       {/* 주 버튼은 [다시 말해 보기], 「결과 목록으로」는 글자 버튼 — 2026-11-05 사용자 결정(디자인 검토 19건 중 「다시 말해 보기를
           주 버튼으로」)이 2026-10-12 결정(목록 복귀가 Primary)을 뒤집었다 (KAN-347 5-3) */}
       <div className="item-screen__footer intonation-feedback__footer">
+        {moreBelow && (
+          <p className="intonation-feedback__hint">
+            아래로 내려 더 볼 수 있어요
+            <ArrowDownIcon size={14} />
+          </p>
+        )}
         <Button onClick={onRetry} style={{ width: '100%' }}>
           <MicLineIcon />
           다시 말해 보기

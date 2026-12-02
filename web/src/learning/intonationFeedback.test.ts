@@ -5,9 +5,9 @@ import type { IntonationAttempt, PitchFeedbackItem } from './intonationApi'
 import {
   attemptOutcome,
   deltaDescription,
+  deltaSentence,
   feedbackAdvice,
   feedbackComment,
-  formatDelta,
   PENDING_BOX,
   pendingIndex,
   practiceIndex,
@@ -48,10 +48,11 @@ describe('attemptOutcome', () => {
 })
 
 describe('직전 대비', () => {
-  it('formatDelta: ▲·▼ 기호와 크기, 같으면 ±0 (시안 s-19)', () => {
-    expect(formatDelta(9)).toBe('▲9')
-    expect(formatDelta(-3)).toBe('▼3')
-    expect(formatDelta(0)).toBe('±0')
+  it('deltaSentence: 보이는 문장 줄 — 오름·내림 두 줄, 같음·첫 기록 한 줄 (KAN-368 3단계)', () => {
+    expect(deltaSentence(78, 64)).toEqual(['지난번보다', '14점 올랐어요'])
+    expect(deltaSentence(64, 80)).toEqual(['지난번보다', '16점 내려갔어요'])
+    expect(deltaSentence(64, 64)).toEqual(['지난번과 같아요'])
+    expect(deltaSentence(64, null)).toEqual(['첫 기록'])
   })
 
   it('deltaDescription: 스크린 리더 문장, 첫 시도는 「첫 기록」', () => {
