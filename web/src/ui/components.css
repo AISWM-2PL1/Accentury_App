@@ -1068,6 +1068,19 @@ summary.word-report__row-top:active {
   height: 100%;
   /* 원호의 시작점을 12시로 돌린다. SVG 기본은 3시라 그대로 두면 점수가 옆에서 자란다 */
   transform: rotate(-90deg);
+  /* 지난번 눈금(반지름 68)이 viewBox 120 밖으로 나간다. 나머지는 반지름 59 안이라 넘지 않는다 (KAN-368 3단계) */
+  overflow: visible;
+}
+
+/* 지난번 점수 자리 — 호를 끊는 바탕색 틈과 그 바깥 잉크 눈금 (`ScoreDonut`의 `previous`, KAN-368 3단계) */
+.score-donut__previous-gap {
+  stroke: var(--color-background);
+  stroke-width: 5;
+}
+
+.score-donut__previous-tick {
+  stroke: var(--color-primary);
+  stroke-width: 1;
 }
 
 .score-donut__track,
