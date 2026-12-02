@@ -10,7 +10,7 @@ import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { canStartIntonationRecording } from '../bridge/bridge'
 import { guideCurveDisplayPoints } from '../recording/guideCurve'
 import { CurveLane } from '../recording/CurveLane'
-import { Button, CloseButton, previousLabelTop, ProgressIndicator, ScoreDonut, StatusBlock } from '../ui'
+import { Button, CloseButton, ProgressIndicator, ScoreDonut, StatusBlock } from '../ui'
 import {
   ArrowDownIcon,
   ArrowLeftIcon,
@@ -525,29 +525,35 @@ export function IntonationFeedbackScreen({
         role="group"
         aria-label={`억양 점수 ${score}점, ${deltaDescription(score, previousScore)}`}
       >
+        <ScoreDonut
+          score={score}
+          size={previousScore === null ? RING_FIRST : RING_HISTORY}
+          previous={previousScore ?? undefined}
+        />
         {previousScore === null ? (
-          <ScoreDonut score={score} size={RING_FIRST} />
+          <p className="intonation-score__first" aria-hidden="true">
+            {lines[0]}
+          </p>
         ) : (
-          // 시안 `.ring-history`: 너비 180 영역 오른쪽에 원, 「지난번 n」은 왼쪽 끝 — 높이는 [previousLabelTop]
-          <div className="intonation-score__ring">
-            <ScoreDonut score={score} size={RING_HISTORY} previous={previousScore} />
-            <span
-              className="intonation-score__previous"
-              aria-hidden="true"
-              style={{ top: previousLabelTop(previousScore, RING_HISTORY) }}
-            >
-              지난번 {previousScore}
-            </span>
+          // 「지난번 n점」은 고리 밖 라벨이 아니라 증감 문장 아래 고정 한 줄이다 — 시안 식(고리 눈금 옆)은 지난번 55~75점에서만
+          // 눈금에 붙고 40점은 104px 떨어지고 80점은 고리와 겹쳤다 (KAN-368 3단계, 2026-12-02 결정). 앞 세로선이 고리 눈금과 같은 표시다
+          <div aria-hidden="true">
+            <p className="intonation-score__delta">
+              {lines.map((line, i) => (
+                <Fragment key={i}>
+                  {i > 0 && <br />}
+                  {line}
+                </Fragment>
+              ))}
+            </p>
+            <p className="intonation-score__previous">
+              <svg width="1" height="10" viewBox="0 0 1 10">
+                <line x1="0.5" y1="0" x2="0.5" y2="10" />
+              </svg>
+              지난번 {previousScore}점
+            </p>
           </div>
         )}
-        <p className={previousScore === null ? 'intonation-score__first' : 'intonation-score__delta'} aria-hidden="true">
-          {lines.map((line, i) => (
-            <Fragment key={i}>
-              {i > 0 && <br />}
-              {line}
-            </Fragment>
-          ))}
-        </p>
       </div>
 
       {card.standard !== null && <p className="intonation-feedback__standard">{card.standard}</p>}

@@ -605,7 +605,7 @@ test('다시 연습 - 최저점 대사 행 › 결과 상세 → [다시 말해 
   await replyRecorded(page, calls[1].cardId, 'la_e2e_re')
   await expect(page.getByRole('group', { name: '억양 점수 73점, 지난번 64점보다 9점 상승' })).toBeVisible()
   await expect(page.locator('.intonation-score__delta')).toHaveText('지난번보다9점 올랐어요')
-  await expect(page.getByText('지난번 64', { exact: true })).toBeVisible()
+  await expect(page.getByText('지난번 64점', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: '닫기', exact: true })).toBeVisible()
   await page.getByRole('button', { name: '결과 목록으로', exact: true }).click()
 
