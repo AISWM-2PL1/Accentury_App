@@ -19,8 +19,8 @@
  * 지난 기록이 있는 억양 결과 상세·카드 피드백에서만 넘긴다. 지난번 점수 자리(12시부터 시계 방향, previous/100 × 360°)에
  * 호를 가로지르는 바탕색 틈(두께 5, 반지름 47~61 — 호 49~59를 위아래로 2씩 넘긴다)과 그 바깥 잉크 1 눈금(반지름 60~68)을
  * 그린다. 시안(호 반지름 51·두께 9, 틈 44~58, 눈금 57~64)의 비율을 이 부품의 54·10에 옮긴 값이다. 눈금이 viewBox 120을
- * 넘으므로 svg는 overflow visible이다(다른 요소는 반지름 59 안이라 넘지 않는다). 「지난번 n」 라벨은 부르는 쪽이
- * [previousLabelTop]으로 놓는다. 넘기지 않으면 SVG·DOM은 이 prop이 생기기 전과 같다.
+ * 넘으므로 svg는 overflow visible이다(다른 요소는 반지름 59 안이라 넘지 않는다). 「지난번 n점」 글자는 부르는 쪽이
+ * 고리 밖 한 줄로 따로 적는다. 넘기지 않으면 SVG·DOM은 이 prop이 생기기 전과 같다.
  */
 
 import { useEffect, useState, type CSSProperties } from 'react'
@@ -49,14 +49,6 @@ const TICK_RADII = [60, 68] as const
 function previousDirection(previous: number): { x: number; y: number } {
   const a = (Math.min(Math.max(previous, 0), 100) / 100) * 2 * Math.PI
   return { x: Math.sin(a), y: -Math.cos(a) }
-}
-
-/**
- * 「지난번 n」 라벨의 top(px) — 시안 식 그대로: 눈금 바깥 끝의 y(viewBox) × (원 지름 / 120) + 4.
- * 시안은 64점 한 사례뿐이라 다른 점수에서는 라벨이 눈금과 떨어질 수 있다 — 캡처로 판단하려고 식을 여기 하나에 모은다
- */
-export function previousLabelTop(previous: number, size: number): number {
-  return (60 + TICK_RADII[1] * previousDirection(previous).y) * (size / 120) + 4
 }
 
 export function ScoreDonut({ score, size, label, countUp = false, previous }: ScoreDonutProps) {

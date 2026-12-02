@@ -435,9 +435,11 @@ summary.word-report__row-top:focus-visible {
   font-size: var(--text-label);
 }
 
-/* 점수 줄 — 첫 기록이면 원 96 + 「첫 기록」, 지난 기록이 있으면 원 144(틈·「지난번 n」) + 증감 문장 */
+/* 점수 줄 — 큰 글자에서 원(글자와 함께 커진다)과 문장이 한 줄에 안 들어가면 문장 칸이 원 아래로 내려간다(가로 넘침 방지).
+   첫 기록이면 원 96 + 「첫 기록」, 지난 기록이 있으면 원 144(틈·「지난번 n」) + 증감 문장 */
 .intonation-score {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-4);
   margin-bottom: var(--space-3);
@@ -447,22 +449,23 @@ summary.word-report__row-top:focus-visible {
   min-height: 150px;
 }
 
-/* 시안 `.ring-history`: 너비 180 영역 오른쪽에 원, 라벨은 왼쪽 끝 (top은 `previousLabelTop`) */
-.intonation-score__ring {
-  position: relative;
+/* 「지난번 n점」 — 증감 문장 아래 고정 한 줄. 앞 세로선(잉크 1px, 길이 10)이 고리의 지난번 눈금과 같은 표시다 (2026-12-02 결정) */
+.intonation-score__previous {
   display: flex;
-  flex: none;
-  justify-content: flex-end;
-  width: 180px;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0 0;
+  color: var(--color-muted-foreground);
+  font-size: var(--text-caption);
+  line-height: 1.4;
+  white-space: nowrap;
 }
 
-.intonation-score__previous {
-  position: absolute;
-  left: 0;
-  color: var(--color-muted-foreground);
-  font-size: 12px;
-  line-height: 18px;
-  white-space: nowrap;
+.intonation-score__previous svg {
+  flex: none;
+  overflow: visible;
+  stroke: var(--color-primary);
+  stroke-width: 1;
 }
 
 .intonation-score__first {

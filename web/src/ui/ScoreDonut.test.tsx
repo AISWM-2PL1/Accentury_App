@@ -1,6 +1,6 @@
 import { act, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { previousLabelTop, ScoreDonut } from './ScoreDonut'
+import { ScoreDonut } from './ScoreDonut'
 
 /** 동작 줄이기 설정을 흉내 낸다. jsdom에는 matchMedia가 없다 */
 function mockReducedMotion(reduce: boolean) {
@@ -88,8 +88,5 @@ describe('ScoreDonut', () => {
     expect(Number(gap.getAttribute('y2'))).toBeCloseTo(60 + 61, 5)
     expect(Number(tick.getAttribute('y1'))).toBeCloseTo(60 + 60, 5)
     expect(Number(tick.getAttribute('y2'))).toBeCloseTo(60 + 68, 5)
-    // 라벨 top = 눈금 바깥 끝 화면 y × (144/120) + 4 — 64점은 시안 식 (60 − 68·cos 230.4°)·1.2 + 4
-    expect(previousLabelTop(25, 144)).toBeCloseTo(60 * 1.2 + 4, 5)
-    expect(previousLabelTop(64, 144)).toBeCloseTo((60 - 68 * Math.cos(0.64 * 2 * Math.PI)) * 1.2 + 4, 5)
   })
 })

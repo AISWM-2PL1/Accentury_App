@@ -463,7 +463,7 @@ describe('뒤 폴링 → 대기 → 결과 목록 → 상세', () => {
     expect(screen.getByRole('button', { name: '다시 말해 보기' })).toHaveClass('btn--primary')
     expect(screen.getByRole('button', { name: '결과 목록으로' })).toHaveClass('btn--text')
     expect(document.querySelector('.intonation-score__delta')).toHaveTextContent('지난번보다24점 올랐어요')
-    expect(screen.getByText('지난번 62')).toBeInTheDocument()
+    expect(screen.getByText('지난번 62점')).toBeInTheDocument()
     expect(screen.getByRole('group', { name: '억양 점수 86점, 지난번 62점보다 24점 상승' })).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: '결과 목록으로' }))
@@ -903,32 +903,36 @@ describe('카드 피드백 (s-19)·결과 상세 (s-08)', () => {
     expect(screen.getByRole('group', { name: '억양 점수 80점, 첫 기록' })).toBeInTheDocument()
   })
 
-  it('오르면 「지난번보다」 / 「n점 올랐어요」 두 줄 + 점수 원 144·눈금·「지난번 n」 라벨, 「▲」 기호와 「지난번 n점」 줄은 없다', () => {
+  it('오르면 「지난번보다」 / 「n점 올랐어요」 두 줄 + 그 아래 「지난번 n점」 한 줄, 점수 원 144·눈금, 「▲」 기호는 없다', () => {
     renderFeedback(1, [], 78, 64)
     expect(deltaLines()).toEqual(['지난번보다', '14점 올랐어요'])
     expect(ring().style.getPropertyValue('--score-donut-size')).toBe('144px')
     expect(document.querySelector('.score-donut__previous-tick')).not.toBeNull()
-    const label = screen.getByText('지난번 64')
-    expect(label).toHaveAttribute('aria-hidden', 'true')
-    expect(document.querySelector('.intonation-score__delta')).toHaveAttribute('aria-hidden', 'true')
+    // 「지난번 64점」은 증감 문장 아래 한 줄(앞에 눈금 세로선 SVG), 문장과 함께 aria-hidden — 그룹 이름이 이미 읽는다 (2026-12-02)
+    const previous = screen.getByText('지난번 64점')
+    const delta = document.querySelector('.intonation-score__delta')!
+    expect(delta.compareDocumentPosition(previous) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(previous.querySelector('svg line')).not.toBeNull()
+    expect(previous.closest('[aria-hidden="true"]')).toContainElement(delta as HTMLElement)
     expect(screen.queryByText(/▲/)).toBeNull()
-    expect(screen.queryByText('지난번 64점')).toBeNull()
   })
 
   it('내려가면 「n점 내려갔어요」, 같으면 「지난번과 같아요」 한 줄 — 스크린 리더 이름은 하락·같음', () => {
     const { unmount } = renderFeedback(1, [], 64, 80)
     expect(deltaLines()).toEqual(['지난번보다', '16점 내려갔어요'])
+    expect(screen.getByText('지난번 80점')).toBeInTheDocument()
     expect(screen.getByRole('group', { name: '억양 점수 64점, 지난번 80점보다 16점 하락' })).toBeInTheDocument()
     unmount()
     renderFeedback(1, [], 64, 64)
     expect(deltaLines()).toEqual(['지난번과 같아요'])
+    expect(screen.getByText('지난번 64점')).toBeInTheDocument()
     expect(screen.getByRole('group', { name: '억양 점수 64점, 지난번 64점과 같음' })).toBeInTheDocument()
   })
 
   it('성적표에서 연 상세(afterRecording false)라도 지난 기록이 있으면 144·눈금·문장', () => {
     renderFeedback(1, [], 78, 64, false)
     expect(ring().style.getPropertyValue('--score-donut-size')).toBe('144px')
-    expect(screen.getByText('지난번 64')).toBeInTheDocument()
+    expect(screen.getByText('지난번 64점')).toBeInTheDocument()
     expect(deltaLines()).toEqual(['지난번보다', '14점 올랐어요'])
   })
 
