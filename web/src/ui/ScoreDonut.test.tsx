@@ -1,6 +1,6 @@
 import { act, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ScoreDonut } from './ScoreDonut'
+import { previousLabelTop, ScoreDonut } from './ScoreDonut'
 
 /** 동작 줄이기 설정을 흉내 낸다. jsdom에는 matchMedia가 없다 */
 function mockReducedMotion(reduce: boolean) {
@@ -67,5 +67,29 @@ describe('ScoreDonut', () => {
     mockReducedMotion(true)
     const { container } = render(<ScoreDonut score={80} countUp />)
     expect(container.querySelector('.score-donut__score')).toHaveTextContent('80점')
+  })
+
+  it('previous가 없으면 틈·눈금이 없다 — svg 자식은 바탕 원·호 둘뿐 (다른 쓰는 곳 마크업 그대로)', () => {
+    const { container } = render(<ScoreDonut score={64} size={44} />)
+    expect(container.querySelector('line')).toBeNull()
+    expect(Array.from(container.querySelector('svg')!.children).map((c) => c.getAttribute('class'))).toEqual([
+      'score-donut__track',
+      'score-donut__value',
+    ])
+  })
+
+  it('previous가 있으면 그 자리(12시부터 시계 방향)에 바탕색 틈과 바깥 눈금을 그린다 (KAN-368 3단계)', () => {
+    const { container } = render(<ScoreDonut score={78} size={144} previous={25} />)
+    const gap = container.querySelector('.score-donut__previous-gap')!
+    const tick = container.querySelector('.score-donut__previous-tick')!
+    // 25점 = 화면 3시. svg는 −90° 돌아 있어 svg 안에서는 6시(아래) 방향이다
+    expect(Number(gap.getAttribute('x1'))).toBeCloseTo(60, 5)
+    expect(Number(gap.getAttribute('y1'))).toBeCloseTo(60 + 47, 5)
+    expect(Number(gap.getAttribute('y2'))).toBeCloseTo(60 + 61, 5)
+    expect(Number(tick.getAttribute('y1'))).toBeCloseTo(60 + 60, 5)
+    expect(Number(tick.getAttribute('y2'))).toBeCloseTo(60 + 68, 5)
+    // 라벨 top = 눈금 바깥 끝 화면 y × (144/120) + 4 — 64점은 시안 식 (60 − 68·cos 230.4°)·1.2 + 4
+    expect(previousLabelTop(25, 144)).toBeCloseTo(60 * 1.2 + 4, 5)
+    expect(previousLabelTop(64, 144)).toBeCloseTo((60 - 68 * Math.cos(0.64 * 2 * Math.PI)) * 1.2 + 4, 5)
   })
 })

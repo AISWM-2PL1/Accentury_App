@@ -140,3 +140,11 @@ describe('CurveCard', () => {
     expect(screen.getByRole('img', { name: '내 억양 곡선' })).toBeInTheDocument()
   })
 })
+
+describe('CurveLane 라벨', () => {
+  it('label이 없으면 라벨 자리를 그리지 않고 곡선 이름(ariaLabel)은 남는다 (KAN-368 3단계)', () => {
+    const { container } = render(<CurveLane ariaLabel="가이드 억양 곡선" segments={[points(5)]} variant="guide" />)
+    expect(container.querySelector('.curve-lane__label')).toBeNull()
+    expect(screen.getByRole('img', { name: '가이드 억양 곡선' })).toBeInTheDocument()
+  })
+})

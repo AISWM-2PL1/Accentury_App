@@ -37,8 +37,8 @@ import type { CurvePoint } from './guideCurve'
 export type CurveLaneVariant = 'guide' | 'user'
 
 export interface CurveLaneProps {
-  /** 레인 좌상단 라벨 (시안) */
-  label: string
+  /** 레인 좌상단 라벨 (시안). 없으면 라벨 자리를 그리지 않는다 — 억양 결과 상세의 「경남 화자 억양 보기」 상자처럼 바깥이 이름을 말할 때 (KAN-368 3단계) */
+  label?: string
   /** 스크린 리더가 읽을 이름. 곡선 자체는 이미지라 형태를 말로 대신할 수 없다 */
   ariaLabel: string
   /** 0..1 비율 좌표의 선분 목록. 선분이 갈리는 이유는 `userCurve.ts`의 무성 구간 규칙 */
@@ -122,7 +122,7 @@ export function CurveLane({ label, ariaLabel, segments, variant }: CurveLaneProp
 
   return (
     <div className="curve-lane">
-      <span className="type-caption curve-lane__label">{label}</span>
+      {label !== undefined && <span className="type-caption curve-lane__label">{label}</span>}
       <svg
         ref={svgRef}
         className="curve-lane__canvas"

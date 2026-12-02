@@ -13,6 +13,14 @@
  * 동작 줄이기에서는 토큰이 0.01ms로 접히고(tokens.css), `prefers-reduced-motion`도 따로 보아 끝 값을 바로 그린다.
  * 도는 동안 바뀌는 숫자는 눈에만 보이고(`aria-hidden`), 스크린 리더에는 끝 값 한 줄만 둔다 — 매 프레임 바뀌는 글자를
  * 읽히면 소음이다.
+ *
+ * ## 지난번 눈금 (`previous`, KAN-368 3단계 2026-11-30 결정)
+ *
+ * 지난 기록이 있는 억양 결과 상세·카드 피드백에서만 넘긴다. 지난번 점수 자리(12시부터 시계 방향, previous/100 × 360°)에
+ * 호를 가로지르는 바탕색 틈(두께 5, 반지름 47~61 — 호 49~59를 위아래로 2씩 넘긴다)과 그 바깥 잉크 1 눈금(반지름 60~68)을
+ * 그린다. 시안(호 반지름 51·두께 9, 틈 44~58, 눈금 57~64)의 비율을 이 부품의 54·10에 옮긴 값이다. 눈금이 viewBox 120을
+ * 넘으므로 svg는 overflow visible이다(다른 요소는 반지름 59 안이라 넘지 않는다). 「지난번 n」 라벨은 부르는 쪽이
+ * [previousLabelTop]으로 놓는다. 넘기지 않으면 SVG·DOM은 이 prop이 생기기 전과 같다.
  */
 
 import { useEffect, useState, type CSSProperties } from 'react'
@@ -25,14 +33,33 @@ export interface ScoreDonutProps {
   label?: string
   /** 0 → N점 count-up. 결과 화면 진입 움직임 (2·4·5단계) */
   countUp?: boolean
+  /** 지난번 점수 — 있으면 그 자리에 틈과 바깥 눈금을 그린다 (KAN-368 3단계). 0~100으로 가둔다 */
+  previous?: number
 }
 
 const RADIUS = 54
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS
 /** 토큰을 읽지 못할 때(jsdom 등)의 값 — `--duration-reveal`과 같다 */
 const FALLBACK_REVEAL_MS = 600
+/** 지난번 틈·눈금의 반지름 구간 (viewBox 단위) */
+const GAP_RADII = [47, 61] as const
+const TICK_RADII = [60, 68] as const
 
-export function ScoreDonut({ score, size, label, countUp = false }: ScoreDonutProps) {
+/** 지난번 점수 자리의 화면 각도 단위 벡터 — 12시가 (0, −1), 시계 방향 */
+function previousDirection(previous: number): { x: number; y: number } {
+  const a = (Math.min(Math.max(previous, 0), 100) / 100) * 2 * Math.PI
+  return { x: Math.sin(a), y: -Math.cos(a) }
+}
+
+/**
+ * 「지난번 n」 라벨의 top(px) — 시안 식 그대로: 눈금 바깥 끝의 y(viewBox) × (원 지름 / 120) + 4.
+ * 시안은 64점 한 사례뿐이라 다른 점수에서는 라벨이 눈금과 떨어질 수 있다 — 캡처로 판단하려고 식을 여기 하나에 모은다
+ */
+export function previousLabelTop(previous: number, size: number): number {
+  return (60 + TICK_RADII[1] * previousDirection(previous).y) * (size / 120) + 4
+}
+
+export function ScoreDonut({ score, size, label, countUp = false, previous }: ScoreDonutProps) {
   const shown = useCountUp(score, countUp)
   // 서버가 0~100을 보장하지만, 배포 사고로 벗어난 값이 오면 원호가 한 바퀴를 넘어 그려진다. 그림만 가둔다 —
   // 숫자는 받은 그대로 보여야 이상을 알아챌 수 있다.
@@ -56,6 +83,7 @@ export function ScoreDonut({ score, size, label, countUp = false }: ScoreDonutPr
           // 숫자가 프레임마다 직접 움직이는 동안은 CSS 전환을 끈다 — 켜 두면 호가 숫자보다 늦게 따라온다
           style={countUp ? { transition: 'none' } : undefined}
         />
+        {previous !== undefined && <PreviousTick previous={previous} />}
       </svg>
       <div className="score-donut__label">
         {label !== undefined && <span className="sr-only">{label}</span>}
@@ -71,6 +99,24 @@ export function ScoreDonut({ score, size, label, countUp = false }: ScoreDonutPr
         )}
       </div>
     </div>
+  )
+}
+
+/**
+ * 틈과 눈금. svg가 CSS로 −90° 돌아 있으므로(12시 시작) 화면 방향 (x, y)를 svg 안 좌표 (−y, x)로 옮겨 그린다
+ */
+function PreviousTick({ previous }: { previous: number }) {
+  const { x, y } = previousDirection(previous)
+  const at = (r: number) => ({ x: 60 - y * r, y: 60 + x * r })
+  const line = (radii: readonly [number, number]) => {
+    const [a, b] = [at(radii[0]), at(radii[1])]
+    return { x1: a.x, y1: a.y, x2: b.x, y2: b.y }
+  }
+  return (
+    <>
+      <line className="score-donut__previous-gap" {...line(GAP_RADII)} />
+      <line className="score-donut__previous-tick" {...line(TICK_RADII)} />
+    </>
   )
 }
 
