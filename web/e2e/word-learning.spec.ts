@@ -27,6 +27,7 @@
 
 import { expect, test, type Page } from '@playwright/test'
 import { loginWithFakeIdp } from './helpers/accountLogin'
+import { starsForScore } from '../src/learning/intonationFeedback'
 
 /**
  * 앱이 WebView에 싣는 쿼리와 같은 모양. 학습 탭의 새 값은 `learn`이지만 옛 값 `screen=words`로 연다 — 옛 앱 빌드·옛 링크가
@@ -158,9 +159,12 @@ test('지도 [시작]부터 성적표까지 한 바퀴 - 피드백 정오가 아
   // 반올림 규칙은 서버 몫이라 내림·반올림 어느 쪽이든 받는다
   expect([Math.floor((correct * 100) / items), Math.round((correct * 100) / items)]).toContain(percent)
   await expect(page.locator('.score-donut')).toContainText(`${percent}점`)
-  // 이 백엔드는 KAN-359 전이라 완료 응답에 stars가 없다 — 별과 「모은 별」 줄 없이 선다 (4-5)
-  await expect(page.getByRole('img', { name: /별 3개 중/ })).toHaveCount(0)
-  await expect(page.getByRole('progressbar', { name: /모은 별/ })).toHaveCount(0)
+  // 서버 origin/Dev는 KAN-359 뒤라 완료 응답에 stars(정답률 + 서버 경계 30·70)와 구간 요약을 준다 — 별과 「모은 별」 줄이 선다.
+  // 「모은 별」 값은 서버에 쌓인 별에 따라 달라 존재와 필요 별(aria-valuemax > 0)만 본다. KAN-359 전 경로는 아래 목 테스트와 vitest가 덮는다
+  await expect(page.getByRole('img', { name: `별 3개 중 ${starsForScore(percent)}개` })).toBeVisible()
+  const collected = page.getByRole('progressbar', { name: /모은 별/ })
+  await expect(collected).toBeVisible()
+  expect(Number(await collected.getAttribute('aria-valuemax'))).toBeGreaterThan(0)
   // 행은 세트 문항 전체, 틀린 행은 펼쳐 「내 답 → 정답」. 순서는 서버 몫이라 정렬해 비교한다
   await expect(page.locator('.word-report__row')).toHaveCount(items)
   const wrongRows = page.locator('.word-report__row--wrong')

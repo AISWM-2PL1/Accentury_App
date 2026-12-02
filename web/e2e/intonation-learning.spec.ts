@@ -454,14 +454,19 @@ test('401 - 브리지로 토큰을 갱신한 뒤 같은 요청을 다시 보내 
 /** 성적표 「대사별 결과」 행 — 위에서부터 대사 순서다 (KAN-368 1단계, 채점 여부와 관계없이 회신 온 대사 전부) */
 const resultRows = (page: Page) => page.locator('.intonation-lines .intonation-line')
 
-/** 성적표가 섰고 점수 원(대사 점수 평균 반올림)·별·「스탬프 완료」가 맞는지 (KAN-347 5-4). KAN-359 전 서버라 「모은 별」 줄은 없다 */
+/**
+ * 성적표가 섰고 점수 원(대사 점수 평균 반올림)·별·「스탬프 완료」가 맞는지 (KAN-347 5-4). 서버 origin/Dev가 KAN-359 구간 요약을 주므로
+ * 「모은 별」 줄이 선다 — 값은 서버에 쌓인 별에 따라 달라 존재와 필요 별(aria-valuemax > 0)만 본다. KAN-359 전 경로는 vitest가 덮는다
+ */
 async function expectReport(page: Page, scores: number[]): Promise<void> {
   await expect(page.getByRole('heading', { level: 1, name: '억양 학습 1 결과' })).toBeVisible({ timeout: 90_000 })
   const average = Math.round(scores.reduce((a, b) => a + b, 0) / scores.length)
   await expect(page.locator('.stamp-reward .score-donut')).toContainText(`${average}점`)
   await expect(page.getByRole('img', { name: `별 3개 중 ${starsForScore(average)}개` })).toBeVisible()
   await expect(page.getByText('스탬프 완료', { exact: true })).toBeVisible()
-  await expect(page.getByRole('progressbar', { name: /모은 별/ })).toHaveCount(0)
+  const collected = page.getByRole('progressbar', { name: /모은 별/ })
+  await expect(collected).toBeVisible()
+  expect(Number(await collected.getAttribute('aria-valuemax'))).toBeGreaterThan(0)
 }
 
 /** 모든 시도가 서버에서 COMPLETED가 될 때까지 — 그래야 진행을 다시 받을 때 그 스탬프가 완료로 계산된다 (KAN-268) */
