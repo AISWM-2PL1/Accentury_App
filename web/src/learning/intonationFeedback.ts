@@ -26,11 +26,16 @@ export function attemptOutcome(a: IntonationAttempt): AttemptOutcome {
   return { kind: 'failed', code }
 }
 
-/** 직전 대비 「▲9」「▼3」「±0」 (시안 s-19·s-07-A). 색 없이 기호만으로 오르내림이 읽힌다(NFR-US-03) */
-export function formatDelta(n: number): string {
-  if (n > 0) return `▲${n}`
-  if (n < 0) return `▼${-n}`
-  return '±0'
+/**
+ * 직전 대비 보이는 문장, 줄 단위 (KAN-368 3단계, 2026-11-30 결정 — 옛 「▲9」「▼3」「±0」 기호 표기를 대체).
+ * 첫 시도면 「첫 기록」 한 줄, 같으면 「지난번과 같아요」 한 줄, 오르내리면 「지난번보다」 / 「n점 올랐어요·내려갔어요」 두 줄.
+ * 스크린 리더 문장은 [deltaDescription]이 따로 만든다
+ */
+export function deltaSentence(score: number, previousScore: number | null): string[] {
+  if (previousScore === null) return ['첫 기록']
+  const d = score - previousScore
+  if (d === 0) return ['지난번과 같아요']
+  return ['지난번보다', `${Math.abs(d)}점 ${d > 0 ? '올랐어요' : '내려갔어요'}`]
 }
 
 /** 증감의 스크린 리더 문장. 첫 시도(직전 없음)면 「첫 기록」 */

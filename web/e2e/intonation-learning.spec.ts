@@ -34,7 +34,7 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { feedbackComment, formatDelta, practiceIndex, starsForScore } from '../src/learning/intonationFeedback'
+import { feedbackAdvice, practiceIndex, starsForScore } from '../src/learning/intonationFeedback'
 import type { IntonationAttempt } from '../src/learning/intonationApi'
 import { loginWithFakeIdp } from './helpers/accountLogin'
 
@@ -583,10 +583,15 @@ test('다시 연습 - 최저점 대사 행 › 결과 상세 → [다시 말해 
   await expect(practice).toContainText('64점')
   await practice.click()
 
-  // 결과 상세 (s-08): 위 「← 결과 목록으로」, 카드 한 장, 주 버튼 [다시 말해 보기], ✕ 없음
+  // 결과 상세 (s-08): 위 「← 결과 목록으로」, 점수 줄 먼저, 주 버튼 [다시 말해 보기], ✕ 없음
+  // 조언은 「이번에 고쳐 볼 곳」 상자 하나 + 접힘 n−1 (KAN-368 3단계)
   await expect(page.getByText('억양 학습 1 · 2번째 대사', { exact: true })).toBeVisible()
   await expect(page.getByRole('group', { name: '억양 점수 64점, 첫 기록' })).toBeVisible()
-  await expect(page.locator('.intonation-comments li')).toHaveText(feedback.map(feedbackComment))
+  // 코멘트는 raise가 있는 항목 하나라 상자에 어절 이름 없는 조언, 접힘 「조언 n개 더 보기」는 없다(n − 1 = 0)
+  await expect(page.locator('.intonation-focus .intonation-advice')).toHaveText(feedbackAdvice(feedback[0]))
+  await expect(page.locator('.intonation-comments')).toHaveCount(0)
+  await page.getByText('경남 화자 억양 보기', { exact: true }).click()
+  await expect(page.getByText('경남 화자의 평균 억양이에요.', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: '닫기', exact: true })).toHaveCount(0)
   await page.getByRole('button', { name: '결과 목록으로', exact: true }).click()
   await expect(page.getByRole('heading', { level: 1, name: '억양 학습 1 결과' })).toBeVisible()
@@ -599,8 +604,8 @@ test('다시 연습 - 최저점 대사 행 › 결과 상세 → [다시 말해 
   plan.set('la_e2e_re', { score: 73, previousScore: 64 })
   await replyRecorded(page, calls[1].cardId, 'la_e2e_re')
   await expect(page.getByRole('group', { name: '억양 점수 73점, 지난번 64점보다 9점 상승' })).toBeVisible()
-  await expect(page.getByText(formatDelta(9), { exact: true })).toBeVisible()
-  await expect(page.getByText('지난번 64점', { exact: true })).toBeVisible()
+  await expect(page.locator('.intonation-score__delta')).toHaveText('지난번보다9점 올랐어요')
+  await expect(page.getByText('지난번 64', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: '닫기', exact: true })).toBeVisible()
   await page.getByRole('button', { name: '결과 목록으로', exact: true }).click()
 
