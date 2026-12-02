@@ -502,6 +502,7 @@ describe('뒤 폴링 → 대기 → 결과 목록 → 상세', () => {
     const bar = screen.getByRole('progressbar', { name: '다음 코스까지 모은 별' })
     expect(bar).toHaveAttribute('aria-valuenow', '7')
     expect(bar.closest('.stamp-reward__course')).toHaveAttribute('data-before', '5')
+    await advance(1_350) // 「5 / 21」 → 「5 → 7 / 21」 → 끝 값 (KAN-368 4단계 움직임)
     expect(document.querySelector('.stamp-reward__count')).toHaveTextContent(/^7 \/ 21$/)
     expect(screen.getByText('다음 코스까지 별 14개가 남았어요.')).toBeInTheDocument()
   })
@@ -648,7 +649,8 @@ describe('뒤 폴링 → 대기 → 결과 목록 → 상세', () => {
 
     release(completed('la_1', 10))
     await advance(10_000)
-    expect(screen.getByText('86점')).toBeInTheDocument()
+    // 점수 원이 지난번 → 이번 count-up을 끝내 보이는 숫자와 스크린 리더 끝 값이 같아졌다 — 그룹 이름으로 본다 (KAN-368 4단계)
+    expect(screen.getByRole('group', { name: /^억양 점수 86점,/ })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: '결과 목록으로' }))
     expect(reportDonut()).toHaveTextContent('79점') // (86 + 72) / 2 — 늦은 10점이 덮지 않았다
   })

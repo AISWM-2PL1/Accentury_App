@@ -149,15 +149,17 @@
   min-height: 13.75rem;
 }
 
-/* 별은 점수 원 count-up(600ms)이 끝난 뒤 150ms 간격으로 하나씩 300ms에 찍힌다 */
+/*
+ * 별은 점수 원 count-up(600ms)이 끝난 뒤 하나씩 150ms에 scale 0 → 1로 찍힌다 — 600~750·750~900·900~1050ms (KAN-368 4단계).
+ * 반투명으로 나타나지 않는다(Papercut: 비쳐 보이는 면 없음). 시작 전에는 scale 0(backwards)이고 빈 별은 처음부터 보인다
+ */
 .stamp-reward__stars .stars {
   gap: var(--space-2);
 }
 
 .stamp-reward__stars .stars__star--filled {
   transform-origin: center;
-  animation: stamp-reward-star var(--duration-base) var(--ease-out) both;
-  animation-delay: var(--duration-reveal);
+  animation: stamp-reward-star var(--duration-fast) var(--ease-out) var(--duration-reveal) backwards;
 }
 
 .stamp-reward__stars .stars__star--filled:nth-child(2) {
@@ -169,24 +171,23 @@
 }
 
 @keyframes stamp-reward-star {
-  0% {
-    opacity: 0;
-    transform: scale(1.4);
+  from {
+    transform: scale(0);
   }
-  50% {
-    opacity: 1;
-    transform: scale(0.92);
-  }
-  100% {
-    opacity: 1;
-    transform: scale(1);
+  to {
+    transform: none;
   }
 }
 
 /*
  * 「모은 별」 줄 (KAN-368 2단계, 시안 A1·A2 `.course`) — 줄 간격 8, 위 6·아래 20. 아래 20은 성적표 화면 간격(16) 위에 4를 더한다.
- * 지금은 끝 상태만 그린다(막대·숫자·자물쇠 움직임은 KAN-368 4단계)
+ * 별 세 칸이 끝난 1050ms부터 300ms 동안 막대 전 → 후·자물쇠 열림·열림 문구가 함께 움직인다(KAN-368 4단계). 숫자 전 → 후는 JS가
+ * 같은 토큰으로 바꾼다(`StampReward`)
  */
+.stamp-reward {
+  --stamp-reward-course-delay: calc(var(--duration-reveal) + var(--duration-fast) * 3);
+}
+
 .stamp-reward__course {
   display: flex;
   flex-direction: column;
@@ -207,7 +208,8 @@
   line-height: 1.3;
 }
 
-/* 자물쇠는 지도 코스 칩이 열린 끝 모양(`travel-shackle-open` 끝값)과 같게 고리를 들어 돌린다. 들린 고리가 칸 위로 나와 잘리지 않게 한다 */
+/* 자물쇠는 닫힌 채 보이다가 1050ms부터 지도 코스 칩과 같은 키프레임(`travel-shackle-open`)으로 고리가 열려 끝값에 머문다.
+   들린 고리가 칸 위로 나와 잘리지 않게 한다 */
 .stamp-reward__unlock .lock {
   flex: none;
   overflow: visible;
@@ -215,7 +217,24 @@
 
 .stamp-reward__unlock .lock__shackle {
   transform-origin: 16px 10px;
-  transform: translateY(-6px) rotate(-30deg);
+  animation: travel-shackle-open var(--duration-base) var(--ease-out) var(--stamp-reward-course-delay) both;
+}
+
+/* 「n코스가 열렸어요」는 같은 시점부터 왼쪽에서 오른쪽으로 드러난다. 그전에는 자리만 차지한다(visibility, 아래 줄이 밀리지 않게).
+   끝나면 clip-path가 남지 않게 backwards만 채운다 — 글자 끝이 잘리지 않는다 */
+.stamp-reward__unlock-text {
+  animation: stamp-reward-wipe var(--duration-base) var(--ease-out) var(--stamp-reward-course-delay) backwards;
+}
+
+@keyframes stamp-reward-wipe {
+  from {
+    visibility: hidden;
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    visibility: visible;
+    clip-path: inset(0);
+  }
 }
 
 .stamp-reward__course-head {
@@ -226,7 +245,12 @@
   font-size: var(--text-label);
 }
 
+/* 「7 → 10 / 21」 전환 중에도 한 줄 — 화살표는 글자가 아니라 16px SVG */
 .stamp-reward__count {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25em;
+  white-space: nowrap;
   font-family: var(--font-display);
   font-size: var(--text-title-sm);
   line-height: 1.2;
@@ -239,10 +263,22 @@
   overflow: hidden;
 }
 
+/* 막대는 끝 폭으로 그리고, 1050ms까지는 전 비율(`--bar-from` = 전 / 후)로 줄여 두었다가 300ms에 편다 */
 .stamp-reward__bar-fill {
   display: block;
   height: 100%;
   background: var(--color-point);
+  transform-origin: left;
+  animation: stamp-reward-bar var(--duration-base) var(--ease-out) var(--stamp-reward-course-delay) backwards;
+}
+
+@keyframes stamp-reward-bar {
+  from {
+    transform: scaleX(var(--bar-from, 1));
+  }
+  to {
+    transform: none;
+  }
 }
 
 .stamp-reward__note {
@@ -472,6 +508,25 @@ summary.word-report__row-top:focus-visible {
   margin: 0;
   color: var(--color-muted-foreground);
   font-size: var(--text-caption);
+}
+
+/* 증감 문장 칸(문장 + 「지난번 n점」) — 호가 지난번 → 이번으로 옮겨진 뒤 600~900ms에 왼쪽부터 드러나며 4px 아래에서 제자리로
+   (KAN-368 4단계, 반투명 없음). 그전에는 자리만 차지한다. 끝나면 clip-path가 남지 않게 backwards만 채운다 */
+.intonation-score__change {
+  animation: intonation-score-change var(--duration-base) var(--ease-out) var(--duration-reveal) backwards;
+}
+
+@keyframes intonation-score-change {
+  from {
+    visibility: hidden;
+    clip-path: inset(0 100% 0 0);
+    transform: translateY(4px);
+  }
+  to {
+    visibility: visible;
+    clip-path: inset(0);
+    transform: none;
+  }
 }
 
 .intonation-score__delta {
