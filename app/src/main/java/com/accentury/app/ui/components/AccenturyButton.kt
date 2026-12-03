@@ -71,8 +71,10 @@ enum class ButtonVariant { Primary, Secondary, Text, Destructive }
  * 라벨은 Jua다 — 주·보조·위험 확인 17, 글자 버튼 16 ([ButtonLabel], 2026-11-12 결정 KAN-311·KAN-354). 디자인 3의
  * 「버튼 라벨은 본문 산세리프」 규칙을 바꿨다. Jua는 굵기가 400 하나뿐이라 굵기를 주지 않는다(합성 볼드 방지, [Typography]).
  *
- * 눌림은 [Motion.PRESS] 75ms이고 주 버튼만 그림자 자리로 내려간다. 움직임 줄이기([isReducedMotionEnabled])면
- * 내려가지 않는다 — 그림자도 그대로라 눌러도 모양이 바뀌지 않는다.
+ * 눌림은 [Motion.PRESS] 75ms이고 주·보조·위험 확인 버튼이 모두 그림자 자리로 내려간다 ([sinksOnPress], KAN-369).
+ * 웹 `.btn--secondary:active`도 같은 거리만큼 내려가고, 보조·위험 버튼은 [paperShadow]가 그림자 없이 자리만 비워 둬
+ * 눌림 거리가 같다. 위험 확인은 웹에 전용 규칙이 없어 보조와 같게 했다 (2026-12-02 결정). 글자 버튼은 밑줄만 긋는다.
+ * 움직임 줄이기([isReducedMotionEnabled])면 내려가지 않는다 — 그림자도 그대로라 눌러도 모양이 바뀌지 않는다.
  *
  * @param leading 라벨 앞 그림 (시안 「다시 시도」 새로고침, KAN-224 IdP 로고). 라벨과 8dp 사이를 두고 함께 가운데에 선다
  * @param trailing 라벨 뒤 그림 (시안 「다음 →」·「계속」 화살표). [leading]과 같은 규칙이다
@@ -142,7 +144,7 @@ fun AccenturyButton(
     // 미세하게 어긋나 종이가 비스듬히 미끄러진다.
     val reducedMotion = isReducedMotionEnabled()
     val sink by animateFloatAsState(
-        targetValue = if (pressed && enabled && isPrimary && !reducedMotion) 1f else 0f,
+        targetValue = if (sinksOnPress(variant, pressed, enabled, reducedMotion)) 1f else 0f,
         animationSpec = tween(
             durationMillis = Motion.PRESS,
             easing = Motion.easeOut,
@@ -174,6 +176,17 @@ fun AccenturyButton(
     }
 }
 
+/**
+ * 누르는 동안 본체가 그림자 자리로 내려가는지 (KAN-369). 전에는 주 버튼만 내려가 보조·위험 버튼은 눌러도
+ * 아무 반응이 없었다(App PR #89 리뷰) — ripple도 꺼 두었기 때문이다. 글자 버튼은 종이가 아니라 내려갈 바닥이 없다.
+ */
+internal fun sinksOnPress(
+    variant: ButtonVariant,
+    pressed: Boolean,
+    enabled: Boolean,
+    reducedMotion: Boolean,
+): Boolean = variant != ButtonVariant.Text && pressed && enabled && !reducedMotion
+
 /** 라벨과 앞뒤 그림 한 줄. 그림은 라벨 색을 [LocalContentColor]로 받는다 */
 @Composable
 private fun ButtonContent(
@@ -202,7 +215,7 @@ private val MIN_BUTTON_WIDTH = 120.dp
 private val BUTTON_BORDER = 1.dp
 private val DESTRUCTIVE_BORDER = 1.5.dp
 
-/** ripple 없이 누름 상태만 받는다 - 눌림 표현은 종이가 내려가는 것으로 이미 하고 있다 */
+/** ripple 없이 누름 상태만 받는다 - 눌림 표현은 주·보조·위험 버튼 모두 종이가 내려가는 것으로 한다 ([sinksOnPress], KAN-369) */
 private fun Modifier.clickableButton(
     enabled: Boolean,
     interaction: MutableInteractionSource,
