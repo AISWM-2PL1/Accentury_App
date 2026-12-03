@@ -12,6 +12,8 @@
  *   / 1050~1350ms 막대 전 → 후(scaleX), 숫자 「전 → 후」, 자물쇠 고리 열림(지도 `travel-shackle-open`), 「n코스가 열렸어요」 왼쪽부터 드러남.
  *   나타남은 scale·clip-path·visibility로만 만든다(반투명 없음). 동작 줄이기면 처음부터 끝 상태다.
  * - 숫자(`aria-hidden`) 3단계: 「7 / 21」 → 「7 → 10 / 21」 → 「10 / 21」, 닿았으면 「19개」 → 「19 → 22개」 → 「22개」, 전 = 후면 끝 값만.
+ *   기본 경우 아래 줄 「다음 코스까지 별 n개가 남았어요.」도 같은 1050ms에 한 번 전 값(required − before) → 끝 값으로 바뀐다(2026-12-03).
+ *   열림·이미 닿아 있음·마지막 코스는 처음부터 이 줄이 없다(잠깐 보였다 지우면 아래가 밀린다).
  *   CSS 시점과 같은 토큰으로 JS 타이머 두 개가 바꾼다(`motion.ts`). 값은 막대 `aria-valuenow`가 처음부터 끝 값으로 나른다.
  * - 「n코스가 열렸어요」 글자는 드러나기 전 `visibility: hidden`이라 접근성 트리에서 빠진다 — 그래서 보이는 글자는 `aria-hidden`,
  *   제목 이름은 `aria-label`로 처음부터 읽힌다. 막대 `aria-valuetext`는 「별 n개」만 말한다(제목과 같은 문장을 두 번 읽지 않게).
@@ -121,7 +123,20 @@ function CourseStarsLine({ course }: { course: CourseStarsChange }) {
           style={{ width: `${ratio * 100}%`, '--bar-from': fromScale } as CSSProperties}
         />
       </div>
-      {!reached && hasNext && <p className="stamp-reward__note">다음 코스까지 별 {required - after}개가 남았어요.</p>}
+      {!reached && hasNext && (
+        <p className="stamp-reward__note">
+          {/* 남은 별도 숫자와 같은 순간(1050ms)에 전 → 후로 바뀐다. 전 값 동안은 보이는 문장을 aria-hidden으로 두고 끝 값 문장을
+              sr-only로 함께 둔다 — 스크린 리더에는 처음부터 끝 값이다. 바뀐 뒤에는 끝 값 문장 하나만 남는다 (KAN-368 4단계, 2026-12-03) */}
+          {phase === 'before' ? (
+            <>
+              <span aria-hidden="true">다음 코스까지 별 {required - before}개가 남았어요.</span>
+              <span className="sr-only">다음 코스까지 별 {required - after}개가 남았어요.</span>
+            </>
+          ) : (
+            `다음 코스까지 별 ${required - after}개가 남았어요.`
+          )}
+        </p>
+      )}
     </div>
   )
 }
