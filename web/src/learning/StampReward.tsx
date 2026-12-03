@@ -83,6 +83,7 @@ function CourseStarsLine({ course }: { course: CourseStarsChange }) {
   const reached = after >= required
   const phase = useCountPhase(before !== after)
   const ratio = barRatio(after, required)
+  const max = Math.max(required, 1)
   // 막대는 끝 폭으로 그리고 처음에만 전 비율로 줄여 둔다(scaleX). 별이 줄어든 응답은 없다고 보되 1을 넘지 않게 가둔다
   const fromScale = ratio === 0 ? 1 : Math.min(barRatio(before, required) / ratio, 1)
   const unit = reached ? '개' : ` / ${required}`
@@ -114,8 +115,9 @@ function CourseStarsLine({ course }: { course: CourseStarsChange }) {
         role="progressbar"
         aria-label={hasNext ? '다음 코스까지 모은 별' : '모은 별'}
         aria-valuemin={0}
-        aria-valuemax={required}
-        aria-valuenow={Math.min(after, required)}
+        // 필요 별 0(세트 0개 코스)이면 범위가 0~0이 되어 화면 100%와 어긋난다 — 최대를 1로 가두고 닿았으면 끝까지 (KAN-368 리뷰)
+        aria-valuemax={max}
+        aria-valuenow={reached ? max : Math.min(Math.max(after, 0), max)}
         aria-valuetext={reached ? `별 ${after}개` : undefined}
       >
         <span
