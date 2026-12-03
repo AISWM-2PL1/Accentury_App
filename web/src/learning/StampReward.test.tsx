@@ -109,6 +109,16 @@ describe('StampReward 「모은 별」 숫자 전 → 후 (KAN-368 4단계)', ()
     expect(count().querySelector('svg')).toBeNull()
   })
 
+  it('필요 별 0이면 막대 접근성 범위가 0~1이고 닿음(1)이다 — 화면 100%와 같다 (KAN-368 리뷰)', () => {
+    mockReducedMotion(false)
+    renderCourse({ course: 1, before: 0, after: 0, required: 0, unlocked: null, hasNext: true })
+    expect(bar()).toHaveAttribute('aria-valuemin', '0')
+    expect(bar()).toHaveAttribute('aria-valuemax', '1')
+    expect(bar()).toHaveAttribute('aria-valuenow', '1')
+    expect(bar()).toHaveAttribute('aria-valuetext', '별 0개')
+    expect(bar().querySelector<HTMLElement>('.stamp-reward__bar-fill')!.style.width).toBe('100%')
+  })
+
   it('동작 줄이기면 처음부터 끝 값', () => {
     mockReducedMotion(true)
     renderCourse({ course: 1, before: 19, after: 22, required: 21, unlocked: 2, hasNext: true })
