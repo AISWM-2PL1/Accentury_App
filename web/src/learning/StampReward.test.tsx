@@ -50,12 +50,40 @@ describe('StampReward 「모은 별」 숫자 전 → 후 (KAN-368 4단계)', ()
     expect(count()).toHaveAttribute('aria-hidden', 'true')
   })
 
+  it('기본 경우 남은 별 문장도 1050ms에 한 번 전 값 → 끝 값, 스크린 리더 문장은 처음부터 끝 값', () => {
+    mockReducedMotion(false)
+    renderCourse({ course: 1, before: 7, after: 10, required: 21, unlocked: null, hasNext: true })
+    const note = () => document.querySelector('.stamp-reward__note')!
+    expect(note().querySelector('[aria-hidden="true"]')).toHaveTextContent(/^다음 코스까지 별 14개가 남았어요\.$/)
+    expect(note().querySelector('.sr-only')).toHaveTextContent(/^다음 코스까지 별 11개가 남았어요\.$/)
+    expect(screen.getByText('다음 코스까지 별 11개가 남았어요.')).toHaveClass('sr-only')
+    advance(1_049)
+    expect(note().querySelector('[aria-hidden="true"]')).toHaveTextContent('14개')
+    advance(1)
+    expect(note()).toHaveTextContent(/^다음 코스까지 별 11개가 남았어요\.$/)
+    expect(note().children).toHaveLength(0) // 끝 값 문장 하나만 — 숨김·sr-only 칸 없음
+    advance(300)
+    expect(note()).toHaveTextContent(/^다음 코스까지 별 11개가 남았어요\.$/)
+  })
+
+  it.each([
+    ['전 = 후', false, { before: 10, after: 10 }],
+    ['동작 줄이기', true, { before: 7, after: 10 }],
+  ])('%s면 남은 별 문장이 처음부터 끝 값 하나', (_, reduce, values) => {
+    mockReducedMotion(reduce)
+    renderCourse({ course: 1, ...values, required: 21, unlocked: null, hasNext: true })
+    const note = document.querySelector('.stamp-reward__note')!
+    expect(note).toHaveTextContent(/^다음 코스까지 별 11개가 남았어요\.$/)
+    expect(note.children).toHaveLength(0)
+  })
+
   it('이번에 열림: 「19개」 → 「19 → 22개」 → 「22개」, 제목은 처음부터 이름으로 읽힌다', () => {
     mockReducedMotion(false)
     renderCourse({ course: 1, before: 19, after: 22, required: 21, unlocked: 2, hasNext: true })
     expect(screen.getByRole('heading', { level: 2, name: '2코스가 열렸어요' })).toBeInTheDocument()
     expect(document.querySelector('.stamp-reward__unlock-text')).toHaveAttribute('aria-hidden', 'true')
     expect(count()).toHaveTextContent(/^19개$/)
+    expect(document.querySelector('.stamp-reward__note')).toBeNull() // 전 값 단계에도 「2개가 남았어요」를 잠깐 보이지 않는다
     expect(bar()).toHaveAttribute('aria-valuenow', '21')
     expect(bar()).toHaveAttribute('aria-valuetext', '별 22개')
     advance(1_050)
