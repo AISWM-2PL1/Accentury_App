@@ -78,7 +78,7 @@ resolve에 따라 크게 흔들린다(PR #53 8.3분, PR #55 12.8분). SPM 캐시
 | iOS (`Accentury/Config/Base.xcconfig`) | Android (`app/build.gradle.kts`) | 지금 값 |
 |---|---|---|
 | `MARKETING_VERSION` | `versionName` | `1.0` |
-| `CURRENT_PROJECT_VERSION` | `versionCode` | `15` |
+| `CURRENT_PROJECT_VERSION` | `versionCode` | `19` |
 
 **같은 커밋에서 같이 올린다.** 한쪽만 올리면 `AccenturyCoreTests/ReleaseVersionParityTests`가
 두 파일을 직접 읽어 대조하다 실패한다 (`swift test`). App Store Connect는 같은 마케팅 버전 안에서
@@ -86,6 +86,8 @@ resolve에 따라 크게 흔들린다(PR #53 8.3분, PR #55 12.8분). SPM 캐시
 제출 빌드로 소모됐고(2026-10-30 거절), 14가 2026-10-25 TestFlight 업로드(KAN-292 R8 대응, 미제출)로
 소모됐기 때문이다. 15가 KAN-304·KAN-315 리젝 대응(번역기 Gemini 고지·동의, 광고 동의 시트, 설정 「맞춤형 광고
 설정」 행)을 담은 재제출 빌드다 — Android는 14를 건너뛰지만 Play는 업로드된 번호만 막는다.
+16~18 경위는 `Base.xcconfig` 주석에 있다. 19는 Android 전용 업데이트 빌드(KAN-369)라 iOS는 업로드하지 않았다
+(빌드 18 심사 중) — 업로드하지 않은 번호는 소모되지 않으니 다음 iOS 업로드가 19를 쓸 수 있다.
 
 ### 아카이브 → export
 
