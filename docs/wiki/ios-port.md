@@ -455,7 +455,7 @@ Xcode가 아카이브 때 이 파일과 SDK 매니페스트를 합쳐 개인정�
 - **해결된 위험(빌드 17)**: 빌드 16은 `NSPrivacyTracking = true`에 추적 도메인이 빈 조합으로 올라가 ITMS-91064(Invalid tracking information)를 받았다.
   위 대안대로 앱 쪽을 `false`로 바꾸고 도메인 키를 뺐다. SDK 매니페스트 중 추적 도메인을 가진 것은 없다(빌드 16 ipa 전수 확인)
 
-### 빌드 번호 18
+### 빌드 번호 (현재 19)
 
 `ios/Accentury/Config/Base.xcconfig` `CURRENT_PROJECT_VERSION = 18`(`MARKETING_VERSION` 1.0 그대로), Android `app/build.gradle.kts`
 `versionCode = 18`(2026-11-25, KAN-366). 빌드 17이 2026-11-20 5.1.1(i)·5.1.2(i)로 거절돼(음성 동의 시트에 수신처 없음) 수신처 문장을 넣고
