@@ -12,13 +12,13 @@ activityCompose = "1.13.0"
 kotlin = "2.2.10"
 composeBom = "2026.02.01"
 coroutinesTest = "1.10.2"
-okhttp = "5.4.0"
+okhttp = "5.5.1"
 kotlinxSerialization = "1.9.0"
-kakaoSdk = "2.24.0"
+kakaoSdk = "2.26.0"
 firebaseBom = "34.18.0"
 googleServices = "4.5.0"
 firebaseCrashlyticsPlugin = "3.0.8"
-playServicesAds = "25.4.0"
+playServicesAds = "25.5.0"
 datastorePreferences = "1.2.1"
 credentials = "1.6.0"
 googleId = "1.2.0"
@@ -49,9 +49,15 @@ androidx-compose-ui-tooling-preview = { group = "androidx.compose.ui", name = "u
 androidx-compose-ui-test-manifest = { group = "androidx.compose.ui", name = "ui-test-manifest" }
 androidx-compose-ui-test-junit4 = { group = "androidx.compose.ui", name = "ui-test-junit4" }
 androidx-compose-material3 = { group = "androidx.compose.material3", name = "material3" }
+# 5.5.1 = Maven Central 최신 안정판(2026-12-02 확인, KAN-369). 5.5.0은 ECH(opt-in)·DNS API 확장·호스트 검증 강화·
+# 시스템 프록시 예외 시 무프록시 폴백, 5.5.1은 침해된 eMudhra 중간 인증서 차단 - 우리가 쓰는 Request·Call·MockWebServer
+# API에 깨지는 변경·deprecation 없음. https://square.github.io/okhttp/changelogs/changelog/ (Okio 3.18.1 동반)
 okhttp = { group = "com.squareup.okhttp3", name = "okhttp", version.ref = "okhttp" }
 okhttp-mockwebserver = { group = "com.squareup.okhttp3", name = "mockwebserver", version.ref = "okhttp" }
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "kotlinxSerialization" }
+# 2.26.0 = 최신(2026-10-23 배포, 2026-12-02 확인, KAN-369). 2.25.0은 친구 피커 title 파라미터 제거·비 ASCII 앱 버전
+# 크래시 수정, 2.26.0은 공유 대상 선택 화면 설정·배송지 API 갱신 - 우리가 쓰는 ShareClient·FeedTemplate·UserApiClient·
+# KakaoSdk.init에는 해당 없음(피커·배송지·cert는 안 쓴다). https://developers.kakao.com/docs/latest/ko/android/download
 kakao-share = { group = "com.kakao.sdk", name = "v2-share", version.ref = "kakaoSdk" }
 # 카카오 로그인 (KAN-224). 공유와 같은 SDK 묶음이라 버전을 kakaoSdk 하나로 같이 올린다 - 둘이 갈리면
 # v2-common·v2-auth가 서로 다른 버전으로 끌려온다.
@@ -71,8 +77,11 @@ firebase-bom = { group = "com.google.firebase", name = "firebase-bom", version.r
 firebase-analytics = { group = "com.google.firebase", name = "firebase-analytics" }
 firebase-crashlytics = { group = "com.google.firebase", name = "firebase-crashlytics" }
 # 광고 (KAN-196). Firebase BoM과는 별개 아티팩트라 버전을 직접 박는다 - BoM은 firebase-* 좌표만
-# 잡고 play-services-ads는 그 목록에 없다. 25.4.0 = 2026-06-17 릴리스 (developers.google.com/admob/android/rel-notes),
-# Google Maven maven-metadata의 latest와 같다 (2026-09-11 확인). minSdk 23+·compileSdk 35+ 요구.
+# 잡고 play-services-ads는 그 목록에 없다. 25.5.0 = 2026-09-17 릴리스 (developers.google.com/admob/android/rel-notes),
+# Google Maven maven-metadata의 latest와 같다 (2026-12-02 확인, KAN-369). minSdk 24+ 요구(우리는 29)·compileSdk 35+.
+# 25.5.0의 onInitializationFailed() 추가는 미디에이션 어댑터용 InitializationCompleteCallback이라 해당 없음 -
+# AdsController가 쓰는 OnInitializationCompleteListener는 그대로다(AAR javap 확인). 전이 의존성 work-runtime 2.7.0·
+# room-runtime 2.2.5는 25.4.0과 같다(android-r8.md §3 Room 행).
 play-services-ads = { group = "com.google.android.gms", name = "play-services-ads", version.ref = "playServicesAds" }
 # 계정 토큰 저장 (KAN-224). Keystore로 암호화한 토큰 쌍을 여기 둔다 - EncryptedSharedPreferences는 deprecated.
 # 1.2.1 = 최신 안정판 (developer.android.com/topic/libraries/architecture/datastore, Google Maven
