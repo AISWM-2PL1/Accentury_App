@@ -20,7 +20,7 @@
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
 
-# 카카오 SDK 2.24.0 - v2-share·v2-common·v2-auth·v2-network AAR은 규칙을 동봉하지 않고(v2-user만 두 줄),
+# 카카오 SDK 2.26.0 - v2-share·v2-common·v2-auth·v2-network AAR은 규칙을 동봉하지 않고(v2-user만 두 줄),
 # 공식 문서가 아래 규칙을 앱에 넣으라고 한다. 모델 클래스는 Gson이 필드 이름으로 역직렬화한다.
 # https://developers.kakao.com/docs/latest/ko/android/getting-started#project-pro-guard
 -keep class com.kakao.sdk.**.model.* { <fields>; }
@@ -39,7 +39,7 @@
 -keep,allowobfuscation,allowshrinking class retrofit2.Response
 
 # Room 생성자 (KAN-292, 2026-10-24 에뮬레이터 스모크에서 시작 직후 크래시).
-# play-services-ads-api 25.4.0 -> work-runtime 2.7.0 -> room-runtime 2.2.5로 옛 Room이 들어온다.
+# play-services-ads-api 25.5.0 -> work-runtime 2.7.0 -> room-runtime 2.2.5로 옛 Room이 들어온다.
 # 2.2.5가 동봉한 규칙은 `-keep class * extends androidx.room.RoomDatabase`로 클래스만 지키고 생성자는
 # 지키지 않아, R8 full mode가 WorkDatabase_Impl.<init>()을 제거했다(usage.txt). Room은 이 생성자를
 # 리플렉션으로 부르므로 WorkManagerInitializer에서 "Failed to create an instance of WorkDatabase"로 죽는다.
