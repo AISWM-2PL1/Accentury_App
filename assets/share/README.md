@@ -43,7 +43,7 @@
 ```
 # Accentury_Server 체크아웃에서
 cp <Accentury_App>/assets/share/*.png infra/share-assets/
-scripts/publish-share-assets.sh staging     # 또는 prod
+scripts/publish-share-assets.sh prod
 ```
 
 환경의 웹 S3 버킷 `share/<tier>.png`로 올리고 CloudFront `/share/*`를 무효화한 뒤 도메인으로

@@ -174,16 +174,13 @@ class WebConfigTest {
     }
 
     @Test
-    fun `staging 호스트도 거절한다`() {
+    fun `같은 도메인의 다른 호스트도 거절한다`() {
         /*
          * 방침은 법적 고지라 정본이 하나이고, 웹 상수가 환경과 무관하게 prod를 가리킨다
-         * (privacyPolicy.ts). staging 빌드도 같은 문서를 열므로 웹은 이 호스트를 보내지
-         * 않는다 — 목록에 두면 쓰지도 않는 문을 하나 더 여는 셈이다.
-         *
-         * APP_LINK_ORIGINS와 갈리는 지점이다. 저쪽은 링크로 앱에 들어오는 경로라
-         * staging이 필요하고, 이쪽은 앱 밖으로 나가는 경로라 필요 없다.
+         * (privacyPolicy.ts). 웹이 다른 호스트를 보내지 않으므로 하위 호스트도 목록에 두지
+         * 않는다. 목록에 두면 쓰지도 않는 문을 하나 더 여는 셈이다.
          */
-        assertNull(externalUrlToOpen("https://staging.accentury.app/privacy.html"))
+        assertNull(externalUrlToOpen("https://www.accentury.app/privacy.html"))
     }
 
     @Test

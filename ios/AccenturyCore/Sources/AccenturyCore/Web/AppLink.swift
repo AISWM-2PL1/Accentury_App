@@ -77,10 +77,9 @@ private func validCampaignToken(_ value: String) -> String? {
 /// 안드로이드는 매니페스트가 경로(`/t`)까지 걸러 주지만, iOS의 associated domains는 호스트
 /// 단위라 경로 판정은 전부 ``parseAppLink(_:allowedOrigins:)`` 몫이다.
 ///
-/// staging을 함께 두는 이유: 릴리스 전에 팀이 staging 버킷의 AASA로 실제 링크 탭 흐름을
-/// 확인할 수 있어야 한다. 검증은 호스트마다 `/.well-known/apple-app-site-association`이
-/// 있어야 성립한다 (KAN-32 4단계).
-public let appLinkOrigins: Set<String> = ["https://accentury.app", "https://staging.accentury.app"]
+/// 호스트는 prod 하나다 (2026-12, KAN-378). 검증은 `/.well-known/apple-app-site-association`이
+/// 있어야 성립한다 (KAN-32 4단계). 디버그 빌드로 링크 경로를 밟는 법은 `docs/wiki/app-links.md` §5다.
+public let appLinkOrigins: Set<String> = ["https://accentury.app"]
 
 /// 이 빌드가 Universal Link 진입으로 인정할 origin 전부 — ``appLinkOrigins``에 이 빌드의 웹
 /// origin을 더한다. 안드로이드 `appLinkOrigins(webUrl:)`의 이식본이다.

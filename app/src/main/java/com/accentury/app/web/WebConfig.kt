@@ -265,10 +265,9 @@ fun isAllowedWebUrl(url: String?, allowedOrigins: Set<String>): Boolean {
  * 신뢰의 근거가 되는 자리다.
  *
  * **prod 호스트 하나뿐이다.** 방침은 법적 고지라 정본이 하나여야 하고, 그래서 웹 상수도
- * 환경과 무관하게 prod를 가리킨다 (`web/src/legal/privacyPolicy.ts`) — staging 빌드도 같은
- * 문서를 연다. 여기에 `staging.accentury.app`을 함께 두면 **웹이 절대 보내지 않는 호스트로
- * 문을 하나 더 여는 것**이라 뺐다. [APP_LINK_ORIGINS]에 staging이 있는 것과 혼동하지 말 것 —
- * 저쪽은 링크로 앱에 **들어오는** 경로라 릴리스 전 확인에 staging 버킷이 필요하다.
+ * 환경과 무관하게 prod를 가리킨다 (`web/src/legal/privacyPolicy.ts`). 웹이 다른 호스트를 보낼
+ * 일이 없으니, 같은 도메인의 하위 호스트라도 목록에 두면 **웹이 절대 보내지 않는 호스트로 문을
+ * 하나 더 여는 것**이다.
  *
  * 디버그 빌드의 `WEB_URL`(에뮬레이터 로컬 Vite)에서 파생하지 않는 이유도 같다 — 방침 문서는
  * 로컬에 없고 늘 우리 도메인에 있다.

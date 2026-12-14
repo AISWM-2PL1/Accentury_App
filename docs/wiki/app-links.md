@@ -55,7 +55,7 @@ OS 판정이 실패해도 파싱 이후는 그대로 동작한다 — 링크가 
 
 ## 3. 같은 사실이 흩어진 자리와 그것을 붙드는 테스트
 
-호스트 2개(`accentury.app`, `staging.accentury.app`)와 경로 2개(`/t`, `/t/`)가 여러 파일에 있다.
+호스트(`accentury.app`)와 경로 2개(`/t`, `/t/`)가 여러 파일에 있다.
 한쪽만 고치면 **빌드도 단위 테스트도 조용한데 링크만 죽는다.** 그래서 각 짝을 테스트가 파일을
 직접 읽어 대조한다.
 
@@ -83,7 +83,6 @@ node --test 'infra/modules/edge/*.test.mjs'
 ## 4. 게시와 확인
 
 ```bash
-scripts/publish-well-known.sh staging
 scripts/publish-well-known.sh prod
 ```
 
@@ -137,5 +136,7 @@ xcrun simctl launch --console-pty booted com.accentury.app \
 - **`pm verify-app-links`는 재시도가 필요하다.** 안드로이드도 설치 시점에 한 번만 검증하므로,
   검증 파일을 나중에 올렸다면 `adb shell pm verify-app-links --re-verify com.accentury.app`으로
   다시 시켜야 `verified`가 된다.
-- **staging에만 디버그 지문이 있다.** 팀원이 늘어 각자 기기에서 확인해야 하면 그 사람의 디버그
-  지문을 staging 배열에 추가한다. prod 배열에는 넣지 않는다.
+- **안드로이드 디버그 지문은 어디에도 없다.** prod `assetlinks.json`에는 릴리스 지문 하나만 있다.
+  디버그 키는 그 맥을 쓰는 누구나 아무 APK에 서명할 수 있어 prod에 넣지 않는다. 디버그 지문을 싣던
+  staging은 2026-12에 없앴다(KAN-372). 그래서 디버그 빌드는 링크를 눌러도 앱이 저절로 열리지 않는다.
+  링크 경로는 §5의 통로로 밟고, 실제 링크 탭은 릴리스 서명 빌드(Play 테스트 트랙)로 확인한다.

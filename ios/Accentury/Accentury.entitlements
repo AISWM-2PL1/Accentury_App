@@ -12,16 +12,14 @@
 	     성립하지 않고, 반대면 코드만 알고 링크는 사파리로 간다. 어긋나면 `AppLinkTests`가
 	     이 파일을 직접 읽어 실패한다.
 
-	     staging을 함께 두는 이유: 릴리스 전에 팀이 staging 버킷의 AASA로 실제 링크 탭 흐름을
-	     확인할 수 있어야 한다. 검증은 호스트마다 `/.well-known/apple-app-site-association`이
-	     서빙돼야 성립하고(KAN-32 4단계), SPA 리라이트 함수가 그 경로를 예외로 빼 줘야 한다 —
+	     호스트는 prod 하나다 (2026-12, KAN-378). 검증은 `/.well-known/apple-app-site-association`이
+	     서빙돼야 성립하고(KAN-32 4단계), SPA 리라이트 함수가 그 경로를 예외로 빼 줘야 한다.
 	     리라이트에 걸려 index.html이 돌아오면 애플 CDN이 AASA를 읽지 못한다.
 
 	     App ID의 Associated Domains capability는 자동 서명이 아카이브 때 붙여 준다. -->
 	<key>com.apple.developer.associated-domains</key>
 	<array>
 		<string>applinks:accentury.app</string>
-		<string>applinks:staging.accentury.app</string>
 	</array>
 
 	<!-- Sign in with Apple (KAN-224). 다른 소셜 로그인을 주는 앱은 애플 로그인도 같은 무게로 줘야 한다

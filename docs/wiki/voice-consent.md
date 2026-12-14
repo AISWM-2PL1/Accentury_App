@@ -9,7 +9,7 @@
 ## 웹 흐름
 
 [레벨 테스트 시작](마이크 권한) → **동의 화면** → 출신 지역 → 목소리 점검 → 세션 생성. 지역 화면은
-예전에 staging 빌드에만 있었고 KAN-274가 빌드 스위치를 걷어내 두 환경 모두 늘 선다. 동의 화면에서 체크했는지와
+KAN-274가 빌드 스위치를 걷어낸 뒤로 늘 선다. 동의 화면에서 체크했는지와
 무관하다. 서버가 동의하지 않은 익명 세션도 음성 없이 점수와 지역을 남기기 때문이다(아래 「동의하지 않은 익명 세션」).
 
 - 별도 화면이다 (`web/src/legal/VoiceConsentScreen.tsx`). 네트워크를 쓰지 않으므로 지역·점검과
@@ -289,17 +289,20 @@ e2e는 서버 origin/Dev(KAN-269 포함)를 `git archive`로 풀어 띄운 격�
 동의 판과 미동의 판을 한 번씩 돌린 뒤 DB `test_session.voice_consent_version`을 직접 봤다. 동의 판 세션에는
 `2026-10-04`가 들어갔고 미동의 판 세션은 비어 있었다. 서버가 체크 여부를 세션에 그대로 남긴다는 뜻이다.
 
-### staging 저장 (AC 6, Dev 머지 뒤)
+### 배포 환경 저장 확인 (AC 6)
 
-`staging.accentury.app`은 미사용 시 destroy되는 환경이라(KAN-140) 이 브랜치가 Dev에 머지돼 staging 웹이 배포된
-뒤에만 돌릴 수 있다. staging 서버에는 KAN-269가 이미 배포돼 있고 SSM에 training 버킷(`accentury-voice-325771561913`)과
-key-prefix `staging`이 들어 있다.
+이 절차는 원래 staging을 겨눴다. staging은 2026-12에 없앴고(KAN-372) 배포 환경은 prod 하나다. prod 서버는
+음성 버킷 `accentury-voice-668774618333`에 key-prefix `prod`로 저장한다.
+
+prod에서 돌리면 테스트 세션이 실사용 집계(DB, GA4)에 섞이고, 동의 판의 테스트 음성이 서비스 음성 버킷에
+남는다. 음성 데이터는 어떤 이유로도 지우지 않는다. 로컬 판은 S3 저장까지 보지 못하므로, 저장 경로(서버
+`TrainingSample`, 버킷 설정)를 바꾼 변경을 확인할 때만 아래 순서를 prod에서 돌린다.
 
 S3 키 모양은 다음과 같다. 분석이 종결된 음성 문항마다 WAV와 라벨 JSON이 한 쌍으로 남는다.
 
 ```
 <prefix>/<region|UNKNOWN>/<testVersion>/<sessionId>/<itemId>/<analysisJobId>.{wav,json}
-예) staging/<지역코드 또는 UNKNOWN>/gn-2026.09.4/s_…/v116/a_….json
+예) prod/<지역코드 또는 UNKNOWN>/gn-2026.09.4/s_…/v116/a_….json
 ```
 
 `UNKNOWN`은 세션에 저장된 region이 없거나 코드 10개 밖일 때다. 웹과 앱 익명 모드 모두 지역을 싣고 오므로,
@@ -308,26 +311,28 @@ S3 키 모양은 다음과 같다. 분석이 종결된 음성 문항마다 WAV�
 세션 id와 작업 id는 원래 값이 `s_`·`a_`로 시작한다. 키 조각은 그 값 그대로다(서버 `TrainingSample.keyPrefix`). 그래서
 스펙 로그의 `sessionId=s_…`를 그대로 grep하면 된다.
 
-순서는 이렇다. staging 웹 주소는 GitHub environment 변수 `APP_DOMAIN`이다.
+순서는 이렇다. 웹 주소는 `accentury.app`이다.
 
-1. Dev 머지 뒤 웹·서버 배포가 성공했는지 확인한다(Actions).
+1. Release 병합 뒤 웹과 서버의 prod 배포가 성공했는지 확인한다(Actions).
 2. 동의 판으로 완주하고, 로그의 `[e2e] sessionId=<id> voiceConsent=true`에서 id를 얻는다.
 3. 그 id로 S3를 조회해 음성 문항 수만큼 `.wav`·`.json` 쌍이 있는지 본다. 저장은 분석 종결 뒤 비동기라 첫 `aws s3 ls`가
    비면 30초~1분 뒤 다시 조회한다. 웹은 늘 지역 화면을 지나므로
    `<region>` 자리는 스펙이 고른 지역 코드다.
 4. 대조군으로 `E2E_VOICE_CONSENT` 없이 한 번 더 완주한다. 그 sessionId는 S3에 **없어야** 한다.
-5. 앱 계정 경로는 수동이다. staging 빌드(Android staging 플레이버 또는 TestFlight)에서 로그인하고 동의한 뒤
+5. 앱 계정 경로는 수동이다. 릴리스 빌드(Play 테스트 트랙 또는 TestFlight)에서 로그인하고 동의한 뒤
    완주하고, 같은 방식으로 조회한다. 앱 세션 id는 기기 로그나 서버 로그에서 얻는다.
 
-AWS 자격 증명 전제: 버킷 읽기 권한이 있는 프로필이어야 한다(`aws sts get-caller-identity`로 계정 325771561913 확인).
+AWS 자격 증명 전제: 새 계정에서 버킷 목록을 조회할 수 있는 프로필이어야 한다(`aws sts get-caller-identity`로 계정
+668774618333 확인). 아래 `aws s3 ls`는 목록만 보므로 `s3:ListBucket` 권한이면 되고, 객체 내용 읽기는 버킷 정책이
+IAM 사용자 `accentury_admin` 하나로 막는다.
 
 ```bash
 cd web
-E2E_BASE_URL=https://<APP_DOMAIN> E2E_VOICE_CONSENT=true npx playwright test full-run -g "웹 단독 완주"
-aws s3 ls s3://accentury-voice-325771561913/staging/ --recursive | grep "/<sessionId>/"
+E2E_BASE_URL=https://accentury.app E2E_VOICE_CONSENT=true npx playwright test full-run -g "웹 단독 완주"
+aws s3 ls s3://accentury-voice-668774618333/prod/ --recursive | grep "/<sessionId>/"
 
-# 대조군 — grep 결과가 비어야 한다
-E2E_BASE_URL=https://<APP_DOMAIN> npx playwright test full-run -g "웹 단독 완주"
-aws s3 ls s3://accentury-voice-325771561913/staging/ --recursive | grep "/<sessionId>/"
+# 대조군: grep 결과가 비어야 한다.
+E2E_BASE_URL=https://accentury.app npx playwright test full-run -g "웹 단독 완주"
+aws s3 ls s3://accentury-voice-668774618333/prod/ --recursive | grep "/<sessionId>/"
 ```
 

@@ -172,12 +172,15 @@ E2E_FAIL_ITEM= E2E_FAIL_TIMES= docker compose -f docker-compose.yml -f /tmp/ai-p
 `E2E_BASE_URL`이 있으면 개발 서버를 띄우지 않고 그 주소를 그대로 연다.
 
 ```bash
-E2E_BASE_URL=https://<staging 도메인> npm run test:e2e   # 도메인은 Accentury_Server infra/envs/staging의 terraform output -raw domain
+E2E_BASE_URL=https://accentury.app npm run test:e2e   # 배포 환경은 prod 하나다.
 ```
 
+- prod를 겨누면 테스트 세션이 실사용 집계(DB, GA4)에 섞인다. 음성 저장에 동의하는 판
+  (`E2E_VOICE_CONSENT=true`)은 테스트 음성을 서비스 음성 버킷에 남기고, 음성 데이터는 지우지 않는다.
+  필요할 때만 돌린다 ([voice-consent.md](../docs/wiki/voice-consent.md) 「배포 환경 저장 확인」).
 - `E2E_FAIL_ITEM`을 줄 수 없으므로 `retake`는 언제나 skip된다.
-- staging AI가 실모델이면 완주 시간이 로컬(21초)보다 길어진다. 결과 등급·점수 검증은 값을
-  범위로만 보므로 그대로 유효하다. **미검증** — 아직 staging으로 돌려 보지 않았다.
+- prod AI는 실모델이라 완주 시간이 로컬(21초)보다 길다. 결과 등급과 점수 검증은 값을 범위로만
+  보므로 그대로 유효하다. 배포 환경으로는 아직 돌려 보지 않았다(**미검증**).
 
 #### 알아 둘 것
 
@@ -191,8 +194,8 @@ E2E_BASE_URL=https://<staging 도메인> npm run test:e2e   # 도메인은 Accen
 
 ## 배포 (KAN-127)
 
-`.github/workflows/web-deploy.yml`이 한다. `web/**` 변경이 Dev에 병합되면 staging
-(추측 불가 서브도메인, KAN-206), Release에 병합되면 prod(`accentury.app`)로 올라간다. 빌드는
+`.github/workflows/web-deploy.yml`이 한다. `web/**` 변경이 Release에 병합되면 prod(`accentury.app`)로
+올라간다. 배포 환경은 prod 하나이고, Dev에 병합되면 테스트(`npm test`)와 빌드만 하고 배포하지 않는다. 빌드는
 `npm ci && npm run build` 그대로이고 환경별 값을 주입하지 않는다. 화면과 API가 같은 출처라
 `API_BASE`가 배포 빌드에서 빈 문자열(상대 경로)이기 때문이다 (`src/App.tsx`).
 
@@ -206,21 +209,20 @@ E2E_BASE_URL=https://<staging 도메인> npm run test:e2e   # 도메인은 Accen
   `/test`다. 서버 레포의 CloudFront Function이 가른다. 로컬 개발 서버에서는 `/`가 테스트 화면이다.
 - 업로드 순서: 해시 자산을 먼저, `index.html`을 마지막에. 중간에 실패하면 이전 `index.html`이
   이전 자산을 그대로 가리킨다. 이전 자산은 지우지 않는다 (`sync --delete` 없음).
-- 환경을 새로 지은 뒤 첫 배포나 웹 변경 없는 재배포는 Actions의 "Web Deploy"를
-  workflow_dispatch로 환경을 골라 돌린다.
+- prod를 새로 지은 뒤 첫 배포나 웹 변경 없는 재배포는 Actions의 "Web Deploy"를
+  workflow_dispatch로 돌리되 브랜치는 Release를 고른다. 다른 브랜치를 고르면 테스트와 빌드만 한다.
 - 대상 버킷, 배포 ID, IAM 역할은 GitHub environment 변수 `WEB_BUCKET`, `CLOUDFRONT_DISTRIBUTION_ID`, `AWS_WEB_DEPLOY_ROLE_ARN`이다 (Accentury_Server `docs/ops/github.md` "environment 변수". 역할은 웹 배포 전용이고 Server 출력 `github_web_deploy_role_arn`을 넣는다, KAN-306).
 - 예외는 아래 목록이다. 하나는 `VITE_GA4_MEASUREMENT_ID`(KAN-33). GitHub environment 변수
-  `GA4_MEASUREMENT_ID`를 워크플로가 빌드에 넘긴다. staging과 prod가 **다른 스트림**이어야
-  우리 확인 트래픽이 실사용 집계에 섞이지 않는다. 비워 두면 계측 없이 빌드된다 -
+  `GA4_MEASUREMENT_ID`를 워크플로가 prod 빌드에 넘긴다. prod environment에만 두므로 로컬과 Dev 병합
+  빌드는 계측이 없고, 우리 확인 트래픽이 실사용 집계에 섞이지 않는다. 비워 두면 계측 없이 빌드된다 -
   로컬 개발도 그 상태이고, 이벤트가 실제로 도는지는 콘솔의 `[track]` 로그로 본다.
-- 출신 지역 선택 화면(KAN-202)에는 변수가 없다. 예전에는 빌드 변수로 staging에만 켰는데
-  KAN-274가 스위치를 걷어내 두 환경 모두 늘 선다. 웹 단독 실행이면 시작 게이트의 음성 저장 동의
+- 출신 지역 선택 화면(KAN-202)에는 변수가 없고 늘 선다. 웹 단독 실행이면 시작 게이트의 음성 저장 동의
   화면 다음에 지역 선택 화면이 서고 세션 생성 본문에 `region`이 실린다 (`src/region/regions.ts`).
 - 다른 하나는 `VITE_STORE_LISTING_READY`(사용자 요청 2026-09-15). GitHub environment 변수
   `STORE_LISTING_READY`를 넘기며, **기본은 꺼짐**이다 - 앱이 아직 Play 스토어에도 App Store에도
   등록되지 않아 스토어 URL이 "앱을 찾을 수 없습니다"로 끝나기 때문이다. 꺼진 빌드는 결과 화면의
   [앱 다운로드]와 마이크 차단 화면의 [앱으로 테스트하기]를 **비활성 버튼 + "앱 스토어 등록을
-  준비하고 있어요"** 안내로 그린다. 등록이 끝나면 prod·staging **각각**에 변수를 `true`로
+  준비하고 있어요"** 안내로 그린다. 등록이 끝나면 prod environment에 변수를 `true`로
   등록하고 재배포하면 켜진다 - 코드는 고치지 않는다. 정확히 문자열 `true`일 때만 켜지고
   나머지는 전부 꺼짐이다 (`src/audio/storeLink.ts`). 로컬에서 켜 보려면 `web/.env.local`에
   `VITE_STORE_LISTING_READY=true`를 둔다.
@@ -237,6 +239,6 @@ E2E_BASE_URL=https://<staging 도메인> npm run test:e2e   # 도메인은 Accen
   같은 자리다 - 값은 `https://apps.apple.com/app/id<숫자>` 꼴이고, 같은 `STORE_LISTING_READY`
   스위치가 꺼져 있으면 이 값도 링크가 되지 않는다.
 - 나머지 둘은 `VITE_ADSENSE_CLIENT_ID`와 `VITE_ADSENSE_SLOT_ID`(KAN-197). GitHub environment 변수
-  `ADSENSE_CLIENT_ID`·`ADSENSE_SLOT_ID`를 넘기며, **승인 대상이 prod 하나**라 staging에는 두지
-  않는다 - 그 환경은 태그도 슬롯도 없는 빌드가 정상이다. **둘 다 있어야 켜진다**
+  `ADSENSE_CLIENT_ID`와 `ADSENSE_SLOT_ID`를 넘기며, **승인 대상이 prod 하나**라 prod environment에만
+  둔다. 변수가 없는 빌드(로컬, Dev 병합 빌드)는 태그도 슬롯도 없는 것이 정상이다. **둘 다 있어야 켜진다**
   (`src/ads/adsense.ts`, `docs/wiki/ads-web-adsense.md`).
