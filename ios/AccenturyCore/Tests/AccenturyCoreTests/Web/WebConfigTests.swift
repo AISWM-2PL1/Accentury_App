@@ -192,10 +192,9 @@ final class WebConfigTests: XCTestCase {
         )
     }
 
-    /// staging 호스트도 거절한다 - 방침은 정본이 하나이고 웹이 이 호스트를 보내지 않는다.
-    /// ``appLinkOrigins``와 갈리는 지점이다: 저쪽은 앱으로 들어오는 경로라 staging이 필요하다.
-    func testTheStagingHostIsRejectedToo() {
-        XCTAssertNil(externalUrlToOpen("https://staging.accentury.app/privacy.html"))
+    /// 같은 도메인의 다른 호스트도 거절한다 - 방침은 정본이 하나이고 웹이 다른 호스트를 보내지 않는다.
+    func testOtherHostsOnTheSameDomainAreRejectedToo() {
+        XCTAssertNil(externalUrlToOpen("https://www.accentury.app/privacy.html"))
     }
 
     /// 경로와 포트가 달라도 호스트만 맞으면 통과한다 — `isAllowedWebUrl`과 갈리는 지점이다.

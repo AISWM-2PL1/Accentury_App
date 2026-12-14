@@ -121,11 +121,10 @@ private fun hexDigit(char: Char): Int = when (char) {
  * 넘기는데 [parseAppLink]가 그 origin을 모르는(또는 그 반대의) 어긋남이 생기므로,
  * `AppLinkTest`가 두 목록이 같은지를 매니페스트를 직접 읽어 검사한다.
  *
- * staging을 함께 두는 이유: 릴리스 전에 팀이 staging 버킷의 assetlinks(디버그 서명 지문까지 실린다)로
- * 실제 링크 탭 흐름을 확인할 수 있어야 한다. 검증은 호스트마다 `/.well-known/assetlinks.json`이
- * 있어야 성립한다 (KAN-32 4단계).
+ * 호스트는 prod 하나다 (2026-12, KAN-378). 검증은 `/.well-known/assetlinks.json`이 있어야
+ * 성립한다 (KAN-32 4단계). 디버그 빌드로 링크 경로를 밟는 법은 `docs/wiki/app-links.md` §5다.
  */
-val APP_LINK_ORIGINS: Set<String> = setOf("https://accentury.app", "https://staging.accentury.app")
+val APP_LINK_ORIGINS: Set<String> = setOf("https://accentury.app")
 
 /**
  * 이 빌드가 App Link 진입으로 인정할 origin 전부 — [APP_LINK_ORIGINS]에 이 빌드의 웹 origin을 더한다.

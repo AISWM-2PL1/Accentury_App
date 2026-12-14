@@ -8,8 +8,9 @@ Accentury(경남 사투리 레벨 테스트)의 프론트 쪽 레포다. 2026-09
 | [Accentury_Server](https://github.com/AISWM-2PL1/Accentury_Server) | backend(Spring Boot), ai(FastAPI), infra(Terraform), 배포와 게시 스크립트 |
 | [Accentury_Prototype](https://github.com/AISWM-2PL1/Accentury_Prototype) | 분리 전 모노레포. 읽기 전용 아카이브. 커밋 메시지의 `#NNN`은 이 레포의 PR 번호다 |
 
-브랜치 모델은 그대로다: `Dev` 병합이 staging 웹 배포, `Release` 병합이 prod 웹 배포와 앱 릴리스 빌드
-(`.github/workflows/web-deploy.yml`, `app-release.yml`, `ios-release.yml`).
+브랜치 모델: `Dev` 병합은 웹 테스트와 빌드만 하고 배포하지 않는다. `Release` 병합이 prod 웹 배포와 앱
+릴리스 빌드를 돌린다 (`.github/workflows/web-deploy.yml`, `app-release.yml`, `ios-release.yml`). 배포 환경은
+prod 하나다.
 
 ## 시작
 

@@ -1,12 +1,14 @@
-# 웹 번들 S3 배포 (KAN-127)
+# 웹 번들 검사와 S3 배포 (KAN-127)
 #
-# 승격 흐름 (2026-08-17 확정): Dev 병합은 staging 버킷, Release 병합은 prod 버킷. 빌드 산출물은
-# 환경 무관이라(화면과 API가 같은 출처, 베이스 URL 주입 없음) 두 환경이 같은 빌드 절차를 쓴다.
+# 승격 흐름 (KAN-378): Dev 병합은 테스트와 빌드만 하고 배포하지 않는다. Release 병합이 prod 버킷에
+# 올린다. 배포 환경은 prod 하나다 (staging은 2026-12-13 옛 AWS 계정과 함께 없앴다, KAN-372). 빌드
+# 산출물은 환경 무관이라(화면과 API가 같은 출처, 베이스 URL 주입 없음) 두 job이 같은 빌드 절차를 쓰고,
+# 다른 것은 deploy job만 받는 prod environment 변수다 (아래 빌드 단계 주석).
 #
-# 자격 증명은 GitHub OIDC로 환경별 웹 배포 전용 IAM 역할을 맡는다 (KAN-306). 역할 이름, 권한(web-deploy 정책),
+# 자격 증명은 GitHub OIDC로 prod 웹 배포 전용 IAM 역할을 맡는다 (KAN-306). 역할 이름, 권한(web-deploy 정책),
 # 신뢰 정책 sub 형식의 정본은 Accentury_Server infra/modules/deploy/main.tf이고 여기에 다시 적지 않는다. 이미지
 # 배포 역할은 Server 레포만 맡는다. 장기 액세스 키를 시크릿에 두지 않는다. 역할의 신뢰 정책이 sub를 이 레포의
-# environment에 묶으므로 job이 반드시 `environment:`를 지정해야 한다. 대상 값(역할 ARN, 버킷, 배포 ID)은 그
+# environment에 묶으므로 deploy job이 반드시 `environment:`를 지정해야 한다. 대상 값(역할 ARN, 버킷, 배포 ID)은 그
 # environment의 변수다. 역할 ARN 변수는 AWS_WEB_DEPLOY_ROLE_ARN으로 Server 레포의 AWS_DEPLOY_ROLE_ARN(이미지 배포
 # 역할)과 이름이 다르다. 이름 분리는 변수 이름 혼동만 막고, 이 변수에 Server 출력 github_deploy_role_arn을 넣는 값
 # 혼동은 신뢰 정책에서 "Not authorized to perform sts:AssumeRoleWithWebIdentity"로 실패해 아래 철거 상태의
@@ -26,10 +28,12 @@
 # 않는다: 구 index.html을 아직 든 브라우저가 이전 자산을 받아야 하고, 등급 이미지(KAN-132)와
 # 개인정보처리방침(KAN-133)이 같은 버킷에 산다. 역할에 DeleteObject 권한도 없다.
 #
-# test.yml과 중복 실행하지 않는다: 저쪽은 pull_request, 여기는 push(병합 결과)다. 테스트 게이트는
-# PR의 web-test required check(Dev Ruleset)가 맡고, 여기서는 tsc + vite build만 다시 돈다.
+# test.yml은 pull_request, 여기는 push(병합 결과)다. 병합 전 게이트는 PR의 web-test required
+# check(Dev Ruleset)가 맡는다. Dev 병합의 build job은 같은 명령(npm test, npm run build)을 병합
+# 결과에 한 번 더 돈다. Dev 룰셋이 브랜치 최신화를 요구하지 않아(strict 꺼짐) 병합 결과가 PR에서
+# 검사한 커밋과 다를 수 있기 때문이다. Release 병합의 deploy job은 tsc + vite build만 돈다.
 #
-# 환경이 철거된 상태(staging은 미사용 시 destroy, KAN-140)에서는 역할도 버킷도 없어 자격 증명
+# 환경이 철거된 상태에서는 역할도 버킷도 없어 자격 증명
 # 단계가 "Not authorized to perform sts:AssumeRoleWithWebIdentity"로 실패한다 - 신뢰 정책 결함과
 # 구분이 안 되는 메시지다 (2026-08-27 PR #55 리뷰). 철거할 때 environment 변수 DEPLOY_PAUSED=true를
 # 두면 이 워크플로는 빌드까지만 하고 배포 단계를 건너뛴 채 성공으로 끝나며, 요약에 그 사실을 남긴다.
@@ -45,30 +49,56 @@ on:
     paths:
       - 'web/**'
       - '.github/workflows/web-deploy.yml'
+  # 수동 실행은 prod를 새로 지은 뒤 첫 배포나 웹 변경 없는 재배포에 쓴다. 브랜치로 Release를 고르면
+  # prod에 배포하고, 다른 브랜치를 고르면 테스트와 빌드만 한다. prod environment의 배포 브랜치
+  # 규칙도 Release만 허용한다.
   workflow_dispatch:
-    inputs:
-      environment:
-        description: 대상 환경. 환경을 새로 지은 뒤 첫 배포나 웹 변경 없는 재배포에 쓴다.
-        required: true
-        type: choice
-        options: [staging, prod]
-        default: staging
-
-# 같은 환경으로 가는 실행이 겹치면 index.html 교체 순서가 꼬인다. 뒤쪽이 기다린다 (취소 안 함).
-concurrency:
-  group: web-deploy-${{ inputs.environment || (github.ref_name == 'Release' && 'prod' || 'staging') }}
-  cancel-in-progress: false
 
 permissions:
   contents: read
-  id-token: write
 
 jobs:
-  deploy:
+  # Dev 병합: 테스트와 빌드만 한다 (KAN-378). environment가 없어 prod 변수가 들어가지 않으므로
+  # 계측, 광고, 스토어 링크가 없는 빌드다. 배포하지 않는다.
+  build:
+    if: github.ref_name != 'Release'
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # Release 푸시 = prod, Dev 푸시 = staging. 수동 실행은 입력값이 이긴다.
-    environment: ${{ inputs.environment || (github.ref_name == 'Release' && 'prod' || 'staging') }}
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: 기록
+        run: |
+          {
+            echo "| 환경 | 커밋 | 결과 |"
+            echo "| --- | --- | --- |"
+            echo "| 없음 | ${GITHUB_SHA} | 테스트와 빌드만 했다. 배포는 Release 병합에서 한다. |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # Release 병합과 Release에서 고른 수동 실행: prod 배포.
+  deploy:
+    if: github.ref_name == 'Release'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: prod
+    # prod로 가는 실행이 겹치면 index.html 교체 순서가 꼬인다. 뒤쪽이 기다린다 (취소 안 함).
+    concurrency:
+      group: web-deploy-prod
+      cancel-in-progress: false
+    # OIDC 토큰은 배포 역할을 맡는 이 job만 받는다.
+    permissions:
+      contents: read
+      id-token: write
     defaults:
       run:
         working-directory: web
@@ -87,14 +117,14 @@ jobs:
       # 환경을 아는 값이 여섯이다. 나머지는 그대로 - 산출물이 환경을 몰라야 한다는 원칙(KAN-127)에서
       # 이것들만 빼는 이유가 각각 있다.
       #
-      # GA4 측정 ID (KAN-33): 계측이 환경별로 갈려야 한다. staging과 prod가 같은 ID를 쓰면
-      # 우리가 확인하느라 도는 트래픽이 실사용 집계에 섞이고, 그러면 KAN-24(대기 시간)·KAN-21
+      # GA4 측정 ID (KAN-33): prod environment에만 둔다. 로컬이나 Dev 병합 빌드가 같은 ID를 쓰면
+      # 우리가 확인하느라 도는 트래픽이 실사용 집계에 섞이고, 그러면 KAN-24(대기 시간)와 KAN-21
       # (등급 분포) 트리거의 판단 근거가 오염된다.
       #
-      # 광고 ID 둘 (KAN-197): AdSense 게시자 ID와 광고 단위 슬롯 ID다. 환경별인 이유가 계측과
+      # 광고 ID 둘 (KAN-197): AdSense 게시자 ID와 광고 단위 슬롯 ID다. prod에만 두는 이유가 계측과
       # 다르다 - 섞이면 곤란해서가 아니라 **승인 대상이 prod 하나**이기 때문이다. AdSense는 심사를
-      # 통과한 사이트에만 광고를 내려주므로 staging에는 변수를 두지 않는다. 그 환경은 태그도 슬롯도
-      # 없는 빌드가 나오고 그것이 정상 상태다 (web/src/ads/adsense.ts의 `adSenseIdsFromEnv`가 null,
+      # 통과한 사이트에만 광고를 내려주므로, 변수가 없는 빌드(로컬, Dev 병합 빌드)는 태그도 슬롯도
+      # 없고 그것이 정상 상태다 (web/src/ads/adsense.ts의 `adSenseIdsFromEnv`가 null,
       # docs/wiki/ads-web-adsense.md §6). **둘 다 있어야 켜진다** - 하나만 준 빌드는 값이 없는 빌드와
       # 같다. 반쪽 설정이 「태그는 떴는데 빈 칸」으로 나타나면 승인 전 상태와 구분이 안 되기 때문이다.
       #
@@ -107,7 +137,7 @@ jobs:
       # `APP_STORE_URL`(KAN-175)은 iOS 쪽 같은 자리 - 값은 `https://apps.apple.com/app/id<숫자>`,
       # 숫자는 `docs/wiki/app-store-listing.md` §3.
       #
-      # **비어 있는 것이 정상 상태다.** 변수를 두지 않은 환경은 계측 없이(web/src/analytics/ga4.ts),
+      # **비어 있는 것이 정상 상태다.** 변수가 없는 빌드는 계측 없이(web/src/analytics/ga4.ts),
       # 광고 없이, 스토어 링크 없이 빌드된다. 여섯 다 페이지 소스에 박히는 공개 값이라
       # 시크릿이 아니라 변수로 둔다.
       - run: npm run build
@@ -121,8 +151,8 @@ jobs:
 
       # ads.txt는 빌드 산출물이 아니라 배포 값이라 여기서 만든다 (KAN-197).
       #
-      # web/public/에 정적 파일로 두지 않는 근거가 둘이다. 파일에 적히는 게시자 ID가 environment
-      # 변수라 레포에 박으면 staging에도 같은 값이 실리고, 무엇보다 **가짜 ID가 적힌 ads.txt는
+      # web/public/에 정적 파일로 두지 않는 근거가 둘이다. 파일에 적히는 게시자 ID의 정본이
+      # environment 변수라 레포에 박으면 정본이 둘이 되고, 무엇보다 **가짜 ID가 적힌 ads.txt는
       # 해롭다** - AdSense가 그 도메인을 「승인되지 않은 판매자」로 읽는다. 값이 없으면 파일을 아예
       # 만들지 않는 쪽이 안전하다.
       #
@@ -159,7 +189,7 @@ jobs:
         id: gate
         env:
           DEPLOY_PAUSED: ${{ vars.DEPLOY_PAUSED }}
-          TARGET: ${{ inputs.environment || (github.ref_name == 'Release' && 'prod' || 'staging') }}
+          TARGET: prod
         run: |
           if [ "$DEPLOY_PAUSED" = "true" ]; then
             echo "::notice title=배포 건너뜀::$TARGET 환경이 철거된 상태(DEPLOY_PAUSED=true)라 빌드만 하고 배포하지 않습니다. 재구축 뒤 environment 변수 DEPLOY_PAUSED를 지우면 다시 배포합니다."
@@ -312,5 +342,5 @@ jobs:
           {
             echo "| 환경 | 커밋 | 버킷 |"
             echo "| --- | --- | --- |"
-            echo "| ${{ inputs.environment || (github.ref_name == 'Release' && 'prod' || 'staging') }} | ${GITHUB_SHA} | ${WEB_BUCKET} |"
+            echo "| prod | ${GITHUB_SHA} | ${WEB_BUCKET} |"
           } >> "$GITHUB_STEP_SUMMARY"

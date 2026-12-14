@@ -72,8 +72,8 @@ export function storeUrlFor(platform: StorePlatform): string {
  *
  * 스토어에 올라가는 날 **코드를 고치지 않고** 켤 수 있어야 하기 때문이다. 등록은 배포와
  * 무관한 날짜에 일어나므로, 그날 필요한 것은 빌드 한 번이지 PR 한 벌이 아니다. 켜는 절차는
- * GitHub environment 변수 `STORE_LISTING_READY=true`를 prod·staging에 **각각** 등록하고
- * 재배포하는 것이다 (`.github/workflows/web-deploy.yml`, 두 환경은 변수를 공유하지 않는다).
+ * GitHub prod environment 변수 `STORE_LISTING_READY=true`를 등록하고 재배포하는 것이다
+ * (`.github/workflows/web-deploy.yml`의 deploy job만 environment 변수를 받는다).
  * 로컬에서 켜 보려면 `web/.env.local`에 `VITE_STORE_LISTING_READY=true`.
  *
  * ## 왜 `=== 'true'` 엄격 비교이고 기본이 꺼짐인가

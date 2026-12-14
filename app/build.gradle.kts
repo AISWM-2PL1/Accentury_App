@@ -310,8 +310,7 @@ android {
         // 인트로 웹 원격 로드 주소 (webview-layer.md §3 원격 전용). release가 이 값을 쓴다.
         // prod 도메인이다 - 화면과 API가 같은 출처(CloudFront 단일 출처, KAN-126)라 경로 없이
         // 루트다. 웹 번들은 Release 병합 시 KAN-127 파이프라인이 이 도메인의 버킷에 올린다.
-        // staging(staging.accentury.app)을 보는 앱 빌드는 아직 없다 - 필요해지면 빌드 타입이나
-        // 플레이버로 추가한다.
+        // 배포 환경은 prod 하나라 다른 배포 환경을 보는 앱 빌드는 없다.
         buildConfigField("String", "WEB_URL", "\"https://accentury.app\"")
         // 네이티브(세션·업로드)의 API 출처. 화면과 API가 같은 CloudFront 출처라(KAN-126) WEB_URL과
         // 같은 값이다. debug는 아래에서 에뮬레이터 주소로 덮는다.
